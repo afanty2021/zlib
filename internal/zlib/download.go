@@ -186,7 +186,9 @@ func (c *Client) openFile(ctx context.Context, downloadURL string, stall *stallW
 	}
 	if resp.StatusCode != http.StatusOK {
 		drainAndClose(resp.Body)
-		return nil, "", fmt.Errorf("%w: HTTP %d", ErrDownloadFailed, resp.StatusCode)
+		// Carries the status for rotation's quota-confirmation gate (403 only)
+		// while unwrapping to ErrDownloadFailed for everyone else.
+		return nil, "", &DownloadHTTPError{StatusCode: resp.StatusCode}
 	}
 	filename := sanitizeFilename(filenameFromResponse(resp, downloadURL))
 	if err := rejectWebPage(resp, filename); err != nil {
@@ -327,7 +329,7 @@ func (c *Client) openDownload(ctx context.Context, client *http.Client, rawURL s
 		if !isRetryableStatus(resp.StatusCode) {
 			return resp, nil
 		}
-		lastErr = fmt.Errorf("%w: HTTP %d", ErrDownloadFailed, resp.StatusCode)
+		lastErr = &DownloadHTTPError{StatusCode: resp.StatusCode}
 		drainAndClose(resp.Body)
 	}
 	return nil, lastErr
