@@ -49,9 +49,11 @@ var searchCmd = &cobra.Command{
 			}
 			deliver := deliveryFlags(cmd)
 
-			model := newDownloadModel(selected.selectedID, dir, c)
-			model.autoKindle = selected.kindleShortcut
-			return runDownload(model, deliver, cmd)
+			return runDownloadWithRotation(func(c *zlib.Client) downloadModel {
+				model := newDownloadModel(selected.selectedID, dir, c)
+				model.autoKindle = selected.kindleShortcut
+				return model
+			}, deliver, cmd)
 		}
 
 		query := strings.Join(args, " ")
