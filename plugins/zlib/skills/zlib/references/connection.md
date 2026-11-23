@@ -55,7 +55,7 @@ can still affect later commands.
 **`zlib config network domain` takes no domain argument.** To switch domains,
 read `~/.config/zlib/.env` and edit the `ZLIB_DOMAIN` line to a working domain
 from `zlib doctor` (for example `https://z-library.ec`), leaving
-`ZLIB_DOWNLOAD_DIR` and `ZLIB_PROXY` untouched. Then rerun the `zlib download`.
+`ZLIB_DOWNLOAD_DIR` and `ZLIB_PROXY` untouched. Then rerun `zlib download`.
 
 If configuration needs editing, identify the applicable file and explain the
 change. Read or edit only the needed assignment; never dump `.env` or session

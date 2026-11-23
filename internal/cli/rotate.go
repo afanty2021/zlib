@@ -303,8 +303,10 @@ var pickDownloadDirectory = chooseDownloadDirectory
 // goes through here — the interactive shell drives its own downloadModel
 // pages and the MCP server calls Client.DownloadWithContext, so neither of
 // those surfaces rotates. autoKindle is the caller's list shortcut ('k'),
-// known before any client exists and mirroring the model's own flag. dir is
-// the pre-resolution destination (flag, ZLIB_DOWNLOAD_DIR, or empty).
+// known before any client exists; pass exactly the value that feeds
+// model.autoKindle in the closure — the two must agree, and the compiler
+// cannot check it. dir is the pre-resolution destination (flag,
+// ZLIB_DOWNLOAD_DIR, or empty).
 func runDownloadWithRotation(model func(*zlib.Client) downloadModel, dir string, deliver deliveries, autoKindle bool, cmd *cobra.Command) error {
 	rotation := loadDownloadRotation()
 	if !rotation.exists {

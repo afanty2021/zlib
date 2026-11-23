@@ -132,7 +132,9 @@ func TestRotationDownloadRefusalCancels(t *testing.T) {
 // sends to Kindle, so neither runDownload nor the rotation seam may open the
 // directory picker for it — the shortcut's whole point is skipping prompts.
 // The model here carries no autoKindle flag (that would trigger a real Kindle
-// delivery inside runDownload); the caller hint alone pins the seam.
+// delivery inside runDownload); the caller hint alone pins the seam. The seam
+// dir deliberately differs from the model dir: nothing was picked, so the
+// per-attempt re-apply must stay skipped and the model's own dir must win.
 func TestRotationDownloadAutoKindleSkipsDirectoryPicker(t *testing.T) {
 	isolateConfigHome(t)
 	saveRotationStore(t)
@@ -144,12 +146,12 @@ func TestRotationDownloadAutoKindleSkipsDirectoryPicker(t *testing.T) {
 		return dir, true, nil
 	})
 
-	modelDir := t.TempDir()
+	modelDir, seamDir := t.TempDir(), t.TempDir()
 	var runErr error
 	captureOutput(t, func() {
 		runErr = runDownloadWithRotation(func(c *zlib.Client) downloadModel {
 			return newDirectDownloadModel("Dune", server.URL+"/files/dune", modelDir, c)
-		}, modelDir, deliveries{}, true, downloadTestCommand(t, false))
+		}, seamDir, deliveries{}, true, downloadTestCommand(t, false))
 	})
 	if runErr != nil {
 		t.Fatalf("runDownloadWithRotation error = %v", runErr)
@@ -159,5 +161,8 @@ func TestRotationDownloadAutoKindleSkipsDirectoryPicker(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(modelDir, "Dune.epub")); err != nil {
 		t.Fatalf("the file must land in the model's dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(seamDir, "Dune.epub")); err == nil {
+		t.Fatal("the seam dir must not receive the file: the per-attempt re-apply leaked")
 	}
 }
