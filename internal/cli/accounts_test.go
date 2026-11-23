@@ -111,6 +111,22 @@ func TestLogoutRefusesWhenAccountsConfigured(t *testing.T) {
 	}
 }
 
+// A hand-edited accounts.json that parses but holds no accounts leaves
+// session.json a plain session (rotation is out of the picture, same as an
+// absent store), so logout deletes it instead of refusing.
+func TestLogoutPassesThroughEmptyAccountStore(t *testing.T) {
+	seedSession(t, "1")
+	if err := os.WriteFile(config.AccountsPath(), []byte(`{"active":"","accounts":[]}`), 0o600); err != nil {
+		t.Fatalf("writing the empty store: %v", err)
+	}
+	if _, err := runAccountsCLI(t, "logout"); err != nil {
+		t.Fatalf("logout with an empty store should pass through: %v", err)
+	}
+	if _, err := config.LoadSession(); err == nil {
+		t.Fatal("session.json should be gone after logout")
+	}
+}
+
 func TestAccountsClearKeepsSession(t *testing.T) {
 	seedSession(t, "1")
 	if _, err := runAccountsCLI(t, "accounts", "import", "main"); err != nil {

@@ -17,13 +17,16 @@ var logoutCmd = &cobra.Command{
 		// account; deleting it here would strand the account store with no
 		// usable session and quietly log out only one of them. Guard on the
 		// file's existence rather than a successful parse, so a corrupted
-		// store cannot slip past and lose its session.
+		// store cannot slip past and lose its session. A store that parsed
+		// but holds no accounts (a hand-edited file; the CLI empties the
+		// store by deleting it) leaves session.json a plain session again —
+		// logging out may simply delete it.
 		if _, statErr := os.Stat(config.AccountsPath()); statErr == nil {
-			_, exists, loadErr := config.LoadAccountsOptional()
+			store, exists, loadErr := config.LoadAccountsOptional()
 			if loadErr != nil {
 				return fmt.Errorf("%s exists but could not be read (%v); fix or remove the file, then log out again", config.AccountsPath(), loadErr)
 			}
-			if exists {
+			if exists && len(store.Accounts) > 0 {
 				return fmt.Errorf("multiple accounts are configured; remove one with `zlib accounts remove <name>` or all with `zlib accounts clear`")
 			}
 		}

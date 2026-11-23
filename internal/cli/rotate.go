@@ -227,11 +227,11 @@ func (r *downloadRotation) fetchLimits(account config.Account) (zlib.DownloadLim
 }
 
 // refreshAll re-queries every account's quota. usable reports whether any
-// account still has downloads left; lookupErr is set when every lookup
-// failed, so callers can tell "confirmed all-exhausted" apart from "the
-// network broke mid-check". This is the daily-reset recovery path: the EAPI
-// does not expose the reset time, so a fresh lookup is the only way to notice
-// the quota came back.
+// account still has downloads left; lookupErr is set when any lookup failed
+// (partially or fully), so the exhaustion message never claims confirmation
+// a failed lookup did not give. This is the daily-reset recovery path: the
+// EAPI does not expose the reset time, so a fresh lookup is the only way to
+// notice the quota came back.
 func (r *downloadRotation) refreshAll() (usable bool, lookupErr error) {
 	fmt.Fprintf(os.Stderr, "%s Attempts hit the daily limit everywhere; re-checking quotas with the server.\n", colorCyanFn(symbolInfo))
 	failures := 0
@@ -249,7 +249,7 @@ func (r *downloadRotation) refreshAll() (usable bool, lookupErr error) {
 		}
 	}
 	_ = r.saveStore()
-	if !usable && failures == len(r.store.Accounts) && failures > 0 {
+	if !usable && failures > 0 {
 		lookupErr = lastErr
 	}
 	return usable, lookupErr

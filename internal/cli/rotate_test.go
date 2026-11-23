@@ -588,6 +588,40 @@ func TestRunDistinguishesLookupFailureFromExhaustion(t *testing.T) {
 	}
 }
 
+// A partial re-check failure (one lookup answered zero, one broke) must keep
+// the re-check-failed qualifier: without it the exhaustion message would
+// claim confirmation the failed lookup never gave.
+func TestRunPartialLookupFailureKeepsRecheckWording(t *testing.T) {
+	isolateConfigHome(t)
+
+	rotation := downloadRotation{
+		store: config.AccountStore{
+			Active:   "a",
+			Accounts: []config.Account{accountWithQuota("a", quotaPtr(0)), accountWithQuota("b", quotaPtr(0))},
+		},
+		exists: true,
+		limitsFetch: func(account config.Account) (zlib.DownloadLimit, error) {
+			if account.Name == "b" {
+				return zlib.DownloadLimit{}, errors.New("connection refused")
+			}
+			return zlib.DownloadLimit{DailyRemaining: 0}, nil
+		},
+	}
+
+	err := rotation.run(nil,
+		func(account config.Account) (*zlib.Client, error) { return nil, nil },
+		func(c *zlib.Client) error {
+			t.Error("no attempt must run while every account reads exhausted")
+			return nil
+		})
+	if err == nil || !strings.Contains(err.Error(), "re-check failed") {
+		t.Fatalf("run() err = %v, want the re-check-failed qualifier on partial failure", err)
+	}
+	if !errors.Is(err, errAllAccountsExhausted) {
+		t.Fatalf("run() err = %v, want it to unwrap to errAllAccountsExhausted", err)
+	}
+}
+
 func TestConfirmEAPINoFileLinkRotatesOnConfirmedZero(t *testing.T) {
 	isolateConfigHome(t)
 
