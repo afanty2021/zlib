@@ -52,6 +52,8 @@ when `ZLIB_DOMAIN` is absent or blank. Login's `--domain` overrides the domain f
 that login and updates the global `.env`, but a stale higher-priority assignment
 can still affect later commands.
 
+**`zlib config network domain` 不接受域名参数。** 当需要切换域名时，直接读取并编辑 `~/.config/zlib/.env` 中的 `ZLIB_DOMAIN` 行，将其改为 doctor 返回的可用域名（如 `https://z-library.ec`），保留 `ZLIB_DOWNLOAD_DIR` 和 `ZLIB_PROXY` 不变。修改后重新执行 `zlib download`。
+
 If configuration needs editing, identify the applicable file and explain the
 change. Read or edit only the needed assignment; never dump `.env` or session
 contents. Preserve other settings. When no candidate works, report the failed
