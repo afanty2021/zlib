@@ -3,7 +3,8 @@
 // (docs/handoff.md, CLAUDE.md). None may leak the author's machine: absolute
 // local paths, the current OS username, personal email addresses, private IP
 // addresses or credential values. Committed merge-conflict markers are
-// rejected too. Documents under docs/ must also be English.
+// rejected too. Documents under docs/ and the skill files must also be
+// English.
 // gitleaks (.gitleaks.toml) covers secrets in every file type; this check
 // covers what secret scanners do not.
 // Rules: AGENTS.md#documentation-privacy. Runs from scripts/check.sh and CI.
@@ -20,10 +21,11 @@ const localNotes = ['docs/handoff.md', 'CLAUDE.md'];
 // Generated from site/ and checked there.
 const skipped = /^site\/zh\//;
 
-// Only docs/ must be English: repo-readme keeps Chinese README templates.
-// site.md quotes Chinese strings from the zh site as line-breaking test data.
-const englishOnly = 'docs/';
-const cjkAllowed = new Set(['docs/site.md']);
+// docs/ and every skill file must be English: repo-readme keeps Chinese
+// README templates in its references. site.md quotes Chinese strings from the
+// zh site as line-breaking test data.
+const englishOnly = [/^docs\//, /^\.agents\/skills\//, /^plugins\/[^/]+\/skills\//];
+const cjkAllowed = [/^docs\/site\.md$/, /^\.agents\/skills\/repo-readme\/references\//];
 const cjk = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]/u;
 
 // Placeholder home directories used by examples and the demo tapes.
@@ -117,7 +119,7 @@ for (const name of files) {
     for (const rule of rules) {
       for (const match of rule.find(line)) problems.push(`${where}: ${rule.name}: ${match}`);
     }
-    if (name.startsWith(englishOnly) && !cjkAllowed.has(name) && cjk.test(line)) {
+    if (englishOnly.some(pattern => pattern.test(name)) && !cjkAllowed.some(pattern => pattern.test(name)) && cjk.test(line)) {
       problems.push(`${where}: non-English text`);
     }
   });
@@ -128,4 +130,4 @@ if (problems.length) {
   console.error(`\n${problems.length} problem(s). Docs must be English and use repository-relative paths or placeholders; see AGENTS.md#documentation-privacy.`);
   process.exit(1);
 }
-console.log(`docs: ${files.length} files clean (English docs/, no local paths, usernames or credentials).`);
+console.log(`docs: ${files.length} files clean (English docs/ and skills, no local paths, usernames or credentials).`);

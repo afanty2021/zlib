@@ -171,7 +171,7 @@ make hooks   # git config core.hooksPath .githooks
 | `gofmt -l .` | Formatting |
 | `go mod tidy -diff` | `go.mod` and `go.sum` are tidy |
 | `sync-plugin-skills.mjs --check` | Plugin skills match `.agents/skills` |
-| `check-docs.mjs` | `docs/` is English; docs and skills contain no local paths, usernames, emails, credentials, merge-conflict markers or pasted `git log` fragments ([rules](../AGENTS.md#documentation-privacy)) |
+| `check-docs.mjs` | `docs/` and the skill files are English; they contain no local paths, usernames, emails, credentials, merge-conflict markers or pasted `git log` fragments ([rules](../AGENTS.md#documentation-privacy)) |
 | `node --test scripts/*.test.mjs` | The node scripts: the Pullfrog settings script, and the rule that decides which changes need the Go jobs in CI |
 | `go vet` × 6 | Type-checks linux, darwin and windows on amd64 and arm64, including build-tagged files and tests |
 | `go test -race ./...` | Tests on your OS (without `-race` when cgo is off) |
