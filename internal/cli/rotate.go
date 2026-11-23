@@ -300,10 +300,12 @@ var pickDownloadDirectory = chooseDownloadDirectory
 // runDownloadWithRotation wraps runDownload with multi-account rotation.
 // model builds the download model for a given client; every CLI download
 // entry point (download, search Enter, history, favorites and the book feeds)
-// goes through here — the interactive TUI and the MCP server call runDownload
-// directly. dir is the pre-resolution destination (flag, ZLIB_DOWNLOAD_DIR,
-// or empty).
-func runDownloadWithRotation(model func(*zlib.Client) downloadModel, dir string, deliver deliveries, cmd *cobra.Command) error {
+// goes through here — the interactive shell drives its own downloadModel
+// pages and the MCP server calls Client.DownloadWithContext, so neither of
+// those surfaces rotates. autoKindle is the caller's list shortcut ('k'),
+// known before any client exists and mirroring the model's own flag. dir is
+// the pre-resolution destination (flag, ZLIB_DOWNLOAD_DIR, or empty).
+func runDownloadWithRotation(model func(*zlib.Client) downloadModel, dir string, deliver deliveries, autoKindle bool, cmd *cobra.Command) error {
 	rotation := loadDownloadRotation()
 	if !rotation.exists {
 		c, err := loadClient()
@@ -315,11 +317,12 @@ func runDownloadWithRotation(model func(*zlib.Client) downloadModel, dir string,
 	// Answer the directory picker once, up front: runDownload re-opens the
 	// picker on each attempt otherwise, so an account switch mid-download
 	// would make the user choose again. Answering up front also routes a
-	// refusal out before any account is tried. --json must not open the
-	// picker at all — stdout carries the result document (runDownload skips
-	// the picker for the same reason).
+	// refusal out before any account is tried. --json and the autoKindle
+	// shortcut must not open the picker at all — stdout carries the result
+	// document, and the shortcut downloads to the default directory
+	// (runDownload skips the picker for the same reasons).
 	jsonOut := jsonRequested(cmd)
-	if !jsonOut {
+	if !jsonOut && !autoKindle {
 		picked, proceed, err := pickDownloadDirectory(cmd, dir)
 		if err != nil {
 			return err
@@ -339,9 +342,11 @@ func runDownloadWithRotation(model func(*zlib.Client) downloadModel, dir string,
 		return clientFromSession(account.Session())
 	}, func(c *zlib.Client) error {
 		m := model(c)
-		if !jsonOut {
+		if !jsonOut && !autoKindle {
 			// The command-layer closures captured the pre-picker dir, so the
-			// answer has to be re-applied to every attempt's model.
+			// answer has to be re-applied to every attempt's model. With
+			// autoKindle nothing was picked: the model keeps the dir it was
+			// built with.
 			m.dir = dir
 		}
 		return runDownload(m, deliver, cmd)

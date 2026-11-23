@@ -35,7 +35,7 @@ var downloadCmd = &cobra.Command{
 		}
 		return runDownloadWithRotation(func(c *zlib.Client) downloadModel {
 			return newDownloadModel(args[0], dir, c)
-		}, dir, deliveryFlags(cmd), cmd)
+		}, dir, deliveryFlags(cmd), false, cmd)
 	},
 }
 

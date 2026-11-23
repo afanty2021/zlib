@@ -53,7 +53,7 @@ var searchCmd = &cobra.Command{
 				model := newDownloadModel(selected.selectedID, dir, c)
 				model.autoKindle = selected.kindleShortcut
 				return model
-			}, dir, deliver, cmd)
+			}, dir, deliver, selected.kindleShortcut, cmd)
 		}
 
 		query := strings.Join(args, " ")

@@ -51,7 +51,7 @@ func runSavedBooks(cmd *cobra.Command, args []string) error {
 			model := newDownloadModel(selected.selectedID, dir, c)
 			model.autoKindle = selected.kindleShortcut
 			return model
-		}, dir, deliver, cmd)
+		}, dir, deliver, selected.kindleShortcut, cmd)
 	}
 
 	page, _ := cmd.Flags().GetInt("page")

@@ -54,7 +54,7 @@ func newBookFeedCommand(name, description, summary string, load func(*zlib.Clien
 					model := newDownloadModel(selected.selectedID, dir, c)
 					model.autoKindle = selected.kindleShortcut
 					return model
-				}, dir, deliver, cmd)
+				}, dir, deliver, selected.kindleShortcut, cmd)
 			}
 
 			books, err := fetch()

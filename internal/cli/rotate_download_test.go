@@ -59,7 +59,7 @@ func TestRotationDownloadAppliesPickedDirectory(t *testing.T) {
 	captureOutput(t, func() {
 		runErr = runDownloadWithRotation(func(c *zlib.Client) downloadModel {
 			return newDirectDownloadModel("Dune", server.URL+"/files/dune", flagDir, c)
-		}, flagDir, deliveries{}, cmd)
+		}, flagDir, deliveries{}, false, cmd)
 	})
 	if runErr != nil {
 		t.Fatalf("runDownloadWithRotation error = %v", runErr)
@@ -93,7 +93,7 @@ func TestRotationDownloadJSONSkipsDirectoryPicker(t *testing.T) {
 	stdout, _ := captureOutput(t, func() {
 		runErr = runDownloadWithRotation(func(c *zlib.Client) downloadModel {
 			return newDirectDownloadModel("Dune", server.URL+"/files/dune", modelDir, c)
-		}, "", deliveries{}, downloadTestCommand(t, true))
+		}, "", deliveries{}, false, downloadTestCommand(t, true))
 	})
 	if runErr != nil {
 		t.Fatalf("runDownloadWithRotation error = %v", runErr)
@@ -122,8 +122,42 @@ func TestRotationDownloadRefusalCancels(t *testing.T) {
 	err := runDownloadWithRotation(func(c *zlib.Client) downloadModel {
 		t.Error("no download must run after a picker refusal")
 		return downloadModel{}
-	}, ".", deliveries{}, downloadTestCommand(t, false))
+	}, ".", deliveries{}, false, downloadTestCommand(t, false))
 	if !errors.Is(err, errCancelled) {
 		t.Fatalf("err = %v, want errCancelled", err)
+	}
+}
+
+// The list 'k' shortcut (autoKindle) downloads to the default directory and
+// sends to Kindle, so neither runDownload nor the rotation seam may open the
+// directory picker for it — the shortcut's whole point is skipping prompts.
+// The model here carries no autoKindle flag (that would trigger a real Kindle
+// delivery inside runDownload); the caller hint alone pins the seam.
+func TestRotationDownloadAutoKindleSkipsDirectoryPicker(t *testing.T) {
+	isolateConfigHome(t)
+	saveRotationStore(t)
+	server := newDownloadTestServer(t, []byte("book"))
+
+	pickerCalled := false
+	replacePicker(t, func(cmd *cobra.Command, dir string) (string, bool, error) {
+		pickerCalled = true
+		return dir, true, nil
+	})
+
+	modelDir := t.TempDir()
+	var runErr error
+	captureOutput(t, func() {
+		runErr = runDownloadWithRotation(func(c *zlib.Client) downloadModel {
+			return newDirectDownloadModel("Dune", server.URL+"/files/dune", modelDir, c)
+		}, modelDir, deliveries{}, true, downloadTestCommand(t, false))
+	})
+	if runErr != nil {
+		t.Fatalf("runDownloadWithRotation error = %v", runErr)
+	}
+	if pickerCalled {
+		t.Fatal("the directory picker must not open for the autoKindle shortcut")
+	}
+	if _, err := os.Stat(filepath.Join(modelDir, "Dune.epub")); err != nil {
+		t.Fatalf("the file must land in the model's dir: %v", err)
 	}
 }
