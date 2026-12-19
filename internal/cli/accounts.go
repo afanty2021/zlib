@@ -235,7 +235,7 @@ var accountsRemoveCmd = &cobra.Command{
 				store.Active = ""
 				// The removed account was the only one and its cookies are
 				// still mirrored in session.json; drop them too.
-				if err := os.Remove(config.SessionPath()); err != nil && !os.IsNotExist(err) {
+				if _, err := config.RemoveSession(); err != nil {
 					return err
 				}
 				if _, err := config.RemoveAccounts(); err != nil {

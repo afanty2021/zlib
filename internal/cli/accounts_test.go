@@ -182,13 +182,14 @@ func TestAccountsListJSONHidesCookies(t *testing.T) {
 }
 
 func TestLoginWritesThroughToActiveAccount(t *testing.T) {
-	// The login flow health-checks the domain before saving cookies. When
-	// this machine has no route to zlib.bz (domains rotate; CI may lack
-	// egress) the write-through cannot be exercised live, so skip instead of
-	// reporting a connectivity problem as a regression. Any status other
-	// than network_error means the site answered and the test must run.
-	if check := zlib.ProbeDomainWithOptions(context.Background(), "https://zlib.bz", zlib.DomainProbeOptions{Path: eapiProbePath}); check.Status == zlib.DomainStatusNetworkError {
-		t.Skipf("zlib.bz unreachable from this environment (%s); skipping the live login write-through", check.Status)
+	// The login flow health-checks the domain and requires a healthy probe
+	// before saving cookies. When this machine has no route to zlib.bz, or
+	// the site answers the probe with an error (a 502 front, a bot wall;
+	// domains rotate and CI may lack egress), the write-through cannot be
+	// exercised live, so skip instead of reporting a connectivity problem
+	// as a regression. Only a healthy probe runs the test.
+	if check := zlib.ProbeDomainWithOptions(context.Background(), "https://zlib.bz", zlib.DomainProbeOptions{Path: eapiProbePath}); check.Status != zlib.DomainStatusHealthy {
+		t.Skipf("zlib.bz not usable from this environment (%s); skipping the live login write-through", check.Status)
 	}
 
 	isolateConfigHome(t)
