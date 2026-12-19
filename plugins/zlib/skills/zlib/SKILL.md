@@ -1,6 +1,6 @@
 ---
 name: zlib
-description: Find and download Z-Library books (book covers/images too) - search by title or author, browse saved books, recommendations, history and quota, diagnose domains via the zlib CLI. A photo or screenshot of a book is a search request: identify the book from the image and search here instead of the web. For fixing local e-book metadata, use the bundled metadata skill; for sending a local file to Kindle, the bundled kindle skill.
+description: "Find and download Z-Library books (book covers/images too) - search by title or author, browse saved books, recommendations, history and quota, diagnose domains via the zlib CLI. A photo or screenshot of a book is a search request: identify the book from the image and search here instead of the web. For fixing local e-book metadata, use the bundled metadata skill; for sending a local file to Kindle, the bundled kindle skill."
 license: MIT
 ---
 
@@ -43,11 +43,38 @@ identify the book via web search:
    `zlib search "<title> <author>" --json --count 10` and relay the results
    as a markdown table as usual.
 3. Zero hits? Retry with the title alone, then with the title's
-   other-language form if the book is a translation (Chinese ↔ English).
+   other-language form if the book is a translation (Chinese ↔ English); the
+   ISBN of either edition (cover, or a web catalogue lookup) also works as a
+   query when every title form comes back empty.
    Still nothing → say so plainly; only then may you fall back to a web
    search to check whether the book exists at all.
 4. Web search is for what the user explicitly asks later (reviews, ratings)
    — never for identifying the cover or finding where to download.
+
+**Pinning the edition:** a low-resolution cover photo does not reliably show
+edition or author credits — vision reads hallucinate plausible names (a 2015
+first edition was misread as carrying the 2020 second edition's authors). If
+the edition matters, download the candidate copies' `cover` images from the
+search results and compare them against the user's photo (cover photograph +
+printed authors) before claiming which edition it is; report the matched
+copy's edition, not the photo's supposed one. When a copy's thumbnail
+disagrees with the photo on a design detail, zoom before judging: re-read
+both images with a vision region crop over the disputed area (series-name
+box, decorative strip). Thumbnail-level reads misreport colors and garble
+small decorative text, and a false mismatch wrongly excludes the right copy;
+matching fragments in the same order confirm same cover design. When the
+site has no copies to compare against (brand-new titles), verify the small-text author/subtitle read
+against publisher catalogue or e-commerce listings before registering — two
+independent vision reads of one low-res cover both misread the author and
+subtitle of a Nov-2026 CITIC title ("郭华/逻辑" for the real 朱宁/周期). Treat the
+message's auto-description as just another vision read — a publisher name it
+took off a spine was flat wrong, overridden by two independent web sources
+(publisher catalogue + e-commerce listing) agreeing on title, author and ISBN.
+When the vision tool itself is quota-blocked, don't stall: run local OCR
+(`tesseract -l chi_sim+eng` on an upscaled copy) to pull enough title text for
+the search, and settle publisher/ISBN from web catalogues, never from the cover.
+Server-side capacity errors (e.g. 507 memory) usually clear on a plain retry —
+retry once before falling back to OCR. For PDFs already on disk, settle the edition from the file itself: `pdftotext -f 1 -l 14` for the copyright year, and `zlib meta`, whose `title` often carries an edition marker ("Grammar Explorer 3, 1e" = first edition). Empty `pdftotext` output on every page means an image-based file (scan or photo-to-PDF conversion — `pdffonts` lists no embedded fonts): verify identity by rendering pages (`pdftoppm -png -r 50`) and vision-reading the cover plus one interior page (title, translator credit, publisher, running head), and flag at delivery that the copy has no text layer — no search/copy — offering OCR conversion if a digital version is needed. Editor credits in author metadata ("Jenkins, Rob, editor") appear on first-edition records too and do not indicate a new edition.
 
 ## Choose the command
 
@@ -68,7 +95,7 @@ Use `--page` to continue search, saved books or history. Recommendations and pop
 books have no pagination or count flag. `history --format epub --json` filters
 history; search uses repeatable `--ext` instead. Consult `zlib <command> --help`
 for additional flags. Search results carry `series`/`volume` when the uploader
-provided them.
+provided them. The search JSON's title field is `name` (there is no `title` key) and the size field is `size` (`filesize` reads as missing) — select those keys when summarizing results with jq.
 
 Parse complete stdout as JSON before selecting fields or limiting rows; at
 `--count 10` the document is small enough to read directly. Do not pipe through
@@ -102,12 +129,23 @@ When the user asks only to search or browse, present results. When they request 
 download, proceed with a clear match; ask for a selection when editions or formats
 remain ambiguous. Reuse choices already made in the conversation.
 
+**Quota-consuming downloads need the user's explicit pick.** Even when one copy is
+clearly best, present a decision card before downloading — candidate table (format/
+size/quality/pages), the quota cost, recommended option first (a clarify question
+works well) — and download only what the user picks; leave quota untouched while
+the question is unanswered. Include the multi-format/dual-edition bundle as one of
+the choices: each file costs one quota, and the user often keeps both formats of
+one edition side by side.
+
 **Check the local library before downloading.** `zlib download` never inspects
 the destination: a file with the same name is silently overwritten. Before
-downloading, look for the book in the user's local library — search file names
+downloading, look for the book in the user's local library — search FILE NAMES
 by title and author in the destination folder and in any other folder the user
 keeps books in; if the user maintains a library inventory or catalog file, grep
 that first, since it also covers books stored outside the download directory.
+Filename search only: content/grep search cannot see inside zip-based formats
+(epub/mobi/azw3) and misses real duplicates (a July copy was re-downloaded this
+way, burning quota).
 If the same edition is already local, do not re-download — say where it is.
 Different volumes of a series and different editions of one title are not
 duplicates. An explicit user request to download again overrides this check.
@@ -125,9 +163,11 @@ zlib download "id:hash" --json
 stdout.
 
 Omit `--dir` to use the CLI's configured destination (`ZLIB_DOWNLOAD_DIR`, then
-the current directory). This does not require reading `.env` or asking for a
-folder. If the user specifies another folder, create it if needed and pass its
-quoted path with `--dir`. Do not rewrite persistent settings for a one-time choice.
+the current directory). If the user specifies another folder, create it if needed
+and pass its quoted path with `--dir`. Do not rewrite persistent settings for a
+one-time choice. To set a download directory for one invocation only, use
+`--dir` (NOT `-o`; `-o` is not a valid flag for `zlib download` — omit it and
+the CLI will use its default destination).
 
 If `quota_known` is true and `daily_remaining` is zero, report the exhausted
 quota instead of attempting downloads. If quota is unknown, report it as unknown;
@@ -140,12 +180,29 @@ but Kindle or WeRead delivery failed (the JSON `kindle.error` or `weread.error`
 says why; do not download again); `130` means it was cancelled. If the command
 times out or fails, inspect the destination before retrying; a partial file or
 matching displayed size alone does not prove completion. Avoid repeating
-downloads after an uncertain outcome.
+downloads after an uncertain outcome. A shell timeout mid-download leaves
+NOTHING in the destination — the CLI removes the partial — and whether the
+aborted attempt consumed quota is only knowable from `zlib profile`: re-check
+before retrying, then rerun the same `id:hash` with a longer timeout. Start any
+single download over ~40 MB at timeout 600 s; the 300 s default cut a ~60 MB
+transfer off at 80%.
 
 A download records Z-Library's ISBN in the saved file's metadata when it has a
 valid one; the JSON `isbn` object says what was written, and `zlib_id` the
 Z-Library ID (`id:hash`) an EPUB records as the identifier `zlib-id`. Add `--no-embed` only
 when the user wants the file left byte-for-byte as downloaded.
+
+**Acceptance-check downloaded PDFs before reporting.** Sample several interior
+pages with `pdftotext` and strip obvious watermark strings before judging: output
+that is non-empty but only repeats an uploader stamp (a name/handle overlaid on
+every page) means the pages are images — `pdffonts` confirms it when the only
+listed font is a non-embedded base/stamp font instead of the book's real embedded
+fonts. Never judge from pages 1–3 alone: first pages often carry only the stamp.
+Then render one interior page (`pdftoppm -png -r 60`) and vision-read it for
+sharpness, skew, cropped margins and watermark visibility before calling the
+delivery good. Report a scan copy as viewable/printable but not searchable (no
+text layer → no search/copy), note the watermark, and offer local OCR conversion
+rather than spending quota on another copy of the same scan.
 
 **Bulk same-series downloads (three or more books, each over 40 MB):** the
 agent shell caps foreground commands at 600 s, which five serial downloads
@@ -168,6 +225,42 @@ retry after an error saying the import is unconfirmed; ask the user to check the
 WeRead shelf instead. `already_existed: true` means WeRead already had the file;
 report it as already in WeRead, not as a new import. TXT files can be up to
 20 MiB and other formats up to 300 MiB.
+
+## Account ban recovery (search layer)
+
+When `zlib search` returns `Access denied` the account is banned from search.
+The cron backfill job stops the entire round and reports (see
+[zlib-book-backfill](../zlib-book-backfill/SKILL.md)). **But a user's direct
+request to find a specific book is NOT a cron round** — make ONE real search
+termination check on the user's behalf (a single `zlib search` call). If it
+returns books, the ban is lifted and resume normal operations. If it returns
+`Access denied` again, stop and report; the account is still banned.
+
+Note that `profile` (login + quota) and `doctor` (domain health) continue to
+work during a ban — a working login ≠ working search.
+
+## Search service outage (search layer)
+
+`Search service temporary unavailable` (and similar EAPI search errors) while
+`zlib doctor` reports every domain healthy is a server-side search outage —
+not a bad query and not zero hits, so varying the query cannot fix it. Cap
+direct retries at 3 with a growing delay (seconds, then ~30s); more attempts
+are only noise.
+
+Do NOT write a wanted.tsv row while the search service is down: a
+registration asserts "verified zero hits on a working service", and a row
+saved during an outage converts temporary blindness into a false
+missing-book verdict that later dedupe checks will trust. Leave the registry
+untouched and the quota unconsumed; report availability as undetermined.
+
+Schedule the retry instead of asking the user to come back: create a one-shot
+scheduled job ~1h out whose prompt is self-contained (title/author/publisher
+anchors, the search commands, and the outcome branches). It re-runs the
+search, then: hits → present a decision card, still no download without
+explicit confirmation; true zero hits → verify ISBN/edition anchors with a
+web lookup first, then register with those anchors and notify; service still
+down → report undetermined, no registration. Tell the user the retry is
+scheduled and will report back here.
 
 ## Local file metadata
 

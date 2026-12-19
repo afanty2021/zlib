@@ -40,6 +40,36 @@ Run `zlib doctor --json` once. If the user has supplied a proxy, test it with
 command or chat. Do not replace the configured domain merely because another
 candidate is available.
 
+**`doctor` runs through the configured proxy — a dead proxy masks healthy
+domains.** `doctor` returns `[]` whenever the configured `ZLIB_PROXY` is
+unreachable, even if domains answer fine directly; `[]` alone therefore does
+not prove a site outage. When `doctor` returns `[]` and a proxy is configured,
+probe the proxy port first (read it from `~/.config/zlib/.env`; `lsof -i :<port>`
+or `nc -z 127.0.0.1 <port>` — nothing listening = local proxy process down, a
+local fix, not a Z-Library outage). Restore the proxy first when it is a system
+VPN tunnel — on this machine the tunnel is a macOS VPN service shown by
+`scutil --nc list` (`(Disconnected)` while down; e.g. Shadowrocket): start it
+with `scutil --nc start Shadowrocket`, wait ~15 s, confirm the port answers
+(`nc -z 127.0.0.1 <port>`) and rerun `zlib doctor --json`. That is full
+recovery with no user action. If the tunnel is Connected but the port is still
+dead, the proxy app itself is down — then bypass it for the round:
+`ZLIB_PROXY="" zlib doctor --json` probes direct; a healthy domain
+found that way serves the round via `ZLIB_PROXY="" ZLIB_DOMAIN=<domain> zlib ...`
+(built-in domains only — the saved session carries over, no re-login). Note a
+domain's HTML homepage returning 503 or a challenge page does not mean the
+domain is dead: `doctor` probes the `/eapi/` endpoint, which can be 200 while
+the web front is blocked — trust the `doctor` verdict over a manual homepage
+curl.
+
+**Anchored domain 503s while other built-ins are healthy (2026-12-04 verified):**
+if the saved domain returns `Service Unavailable` on `/eapi/book/` while `zlib
+doctor` still lists other built-in domains as healthy, first retry once or twice
+(503 is often transient). Still failing, run the command with a per-invocation
+override, e.g. `ZLIB_DOMAIN=https://z-library.qa zlib download ...` — the saved
+session works across built-in domains, so no re-login is needed. If the alternate
+domain rejects the session, stop and fall back to the login flow below instead of
+trying more domains.
+
 A domain outside the built-in list (a self-hosted or personal mirror) must be
 trusted first, because zlib sends the login to it. Never run
 `zlib mirrors add` or pass `--yes` on the user's behalf: ask the user to run
