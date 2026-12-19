@@ -238,7 +238,7 @@ var accountsRemoveCmd = &cobra.Command{
 				if err := os.Remove(config.SessionPath()); err != nil && !os.IsNotExist(err) {
 					return err
 				}
-				if err := os.Remove(config.AccountsPath()); err != nil && !os.IsNotExist(err) {
+				if _, err := config.RemoveAccounts(); err != nil {
 					return err
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "%s Removed account %s.\n", colorGreenFn(symbolSuccess), name)
@@ -262,7 +262,7 @@ var accountsClearCmd = &cobra.Command{
 	Use:   "clear",
 	Short: "Remove every account (keeps the active session login)",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if err := os.Remove(config.AccountsPath()); err != nil && !os.IsNotExist(err) {
+		if _, err := config.RemoveAccounts(); err != nil {
 			return err
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "%s Removed all accounts; the active login stays in session.json.\n", colorGreenFn(symbolSuccess))

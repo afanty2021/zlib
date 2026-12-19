@@ -23,9 +23,15 @@ const skipped = /^site\/zh\//;
 
 // docs/ and every skill file must be English: repo-readme keeps Chinese
 // README templates in its references. site.md quotes Chinese strings from the
-// zh site as line-breaking test data.
+// zh site as line-breaking test data. zlib/SKILL.md quotes the CJK author
+// pair from the Nov-2026 CITIC cover misread as the test data for its
+// edition-pinning rule.
 const englishOnly = [/^docs\//, /^\.agents\/skills\//, /^plugins\/[^/]+\/skills\//];
-const cjkAllowed = [/^docs\/site\.md$/, /^\.agents\/skills\/repo-readme\/references\//];
+const cjkAllowed = [
+  /^docs\/site\.md$/,
+  /^\.agents\/skills\/repo-readme\/references\//,
+  /^(\.agents|plugins\/zlib)\/skills\/zlib\/SKILL\.md$/,
+];
 const cjk = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]/u;
 
 // Placeholder home directories used by examples and the demo tapes.

@@ -2,8 +2,8 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -29,13 +29,32 @@ type AccountStore struct {
 	Accounts []Account `json:"accounts"`
 }
 
-func AccountsPath() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config", "zlib", "accounts.json")
+// AccountsPath is where accounts.json lives, for messages. Loading, saving and
+// removing go through accountsFile, which reports a missing home directory
+// instead of using this path.
+func AccountsPath() string { return shownPath("accounts.json") }
+
+func accountsFile() (string, error) { return file("accounts.json") }
+
+// RemoveAccounts deletes accounts.json and reports whether a file existed.
+func RemoveAccounts() (bool, error) {
+	path, err := accountsFile()
+	if err != nil {
+		return false, err
+	}
+	err = removeFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func LoadAccounts() (AccountStore, error) {
-	data, err := os.ReadFile(AccountsPath())
+	path, err := accountsFile()
+	if err != nil {
+		return AccountStore{}, err
+	}
+	data, err := readFile(path)
 	if err != nil {
 		return AccountStore{}, err
 	}
@@ -57,7 +76,11 @@ func LoadAccountsOptional() (AccountStore, bool, error) {
 }
 
 func SaveAccounts(s AccountStore) error {
-	return saveJSONAtomic(AccountsPath(), s)
+	path, err := accountsFile()
+	if err != nil {
+		return err
+	}
+	return saveJSONAtomic(path, s)
 }
 
 // Find returns the account with the given name, or nil.
