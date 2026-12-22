@@ -41,7 +41,11 @@ identify the book via web search:
    Publisher/ISBN refine the match but are optional.
 2. Run the normal preflight (binary + login), then
    `zlib search "<title> <author>" --json --count 10` and relay the results
-   as a markdown table as usual.
+   as a markdown table as usual. A photo showing several volumes is one
+   search per volume (series title + level + author); the same copy recurs
+   across result sets — dedupe by full `id` before presenting. When the
+   photo covers only part of a known series, search the missing levels too
+   and offer completing the set as a decision-card option.
 3. Zero hits? Retry with the title alone, then with the title's
    other-language form if the book is a translation (Chinese ↔ English); the
    ISBN of either edition (cover, or a web catalogue lookup) also works as a
@@ -55,9 +59,16 @@ identify the book via web search:
 edition or author credits — vision reads hallucinate plausible names (a 2015
 first edition was misread as carrying the 2020 second edition's authors). If
 the edition matters, download the candidate copies' `cover` images from the
-search results and compare them against the user's photo (cover photograph +
+search results (fetch each `cover` URL with curl using the configured
+`ZLIB_PROXY` value from `~/.config/zlib/.env` as `-x`; confirm each file is
+a real JPEG with `file` — an error page downloads fine and reads as HTML)
+and compare them against the user's photo (cover photograph +
 printed authors) before claiming which edition it is; report the matched
-copy's edition, not the photo's supposed one. When a copy's thumbnail
+copy's edition, not the photo's supposed one. When a copy's listing
+metadata names a different author than its own cover prints (uploaders
+stamp the series author on every volume), the author printed on the copy's
+cover wins for attribution — note the metadata error in the report
+instead of dropping the copy. When a copy's thumbnail
 disagrees with the photo on a design detail, zoom before judging: re-read
 both images with a vision region crop over the disputed area (series-name
 box, decorative strip). Thumbnail-level reads misreport colors and garble
@@ -74,7 +85,7 @@ When the vision tool itself is quota-blocked, don't stall: run local OCR
 (`tesseract -l chi_sim+eng` on an upscaled copy) to pull enough title text for
 the search, and settle publisher/ISBN from web catalogues, never from the cover.
 Server-side capacity errors (e.g. 507 memory) usually clear on a plain retry —
-retry once before falling back to OCR. For PDFs already on disk, settle the edition from the file itself: `pdftotext -f 1 -l 14` for the copyright year, and `zlib meta`, whose `title` often carries an edition marker ("Grammar Explorer 3, 1e" = first edition). Empty `pdftotext` output on every page means an image-based file (scan or photo-to-PDF conversion — `pdffonts` lists no embedded fonts): verify identity by rendering pages (`pdftoppm -png -r 50`) and vision-reading the cover plus one interior page (title, translator credit, publisher, running head), and flag at delivery that the copy has no text layer — no search/copy — offering OCR conversion if a digital version is needed. Editor credits in author metadata ("Jenkins, Rob, editor") appear on first-edition records too and do not indicate a new edition.
+retry once before falling back to OCR. For PDFs already on disk, settle the edition from the file itself: `pdftotext -f 1 -l 14` for the copyright year, and `zlib meta`, whose `title` often carries an edition marker ("Grammar Explorer 3, 1e" = first edition). For Chinese translated editions, settle translator/author-credit disputes from the downloaded copy's 版权页 CIP block (作者/译者/ISBN/出版年), not by re-reading the cover: similar-shaped characters (鼐/鼎-class pairs) get misread differently on every vision pass of the same image, so repeated cover reads never converge — the CIP block inside the actual file outranks all cover reads and confirms the ISBN in one step. Empty `pdftotext` output on every page means an image-based file (scan or photo-to-PDF conversion — `pdffonts` lists no embedded fonts): verify identity by rendering pages (`pdftoppm -png -r 50`) and vision-reading the cover plus one interior page (title, translator credit, publisher, running head), and flag at delivery that the copy has no text layer — no search/copy — offering OCR conversion if a digital version is needed. Editor credits in author metadata ("Jenkins, Rob, editor") appear on first-edition records too and do not indicate a new edition.
 
 ## Choose the command
 
@@ -95,7 +106,7 @@ Use `--page` to continue search, saved books or history. Recommendations and pop
 books have no pagination or count flag. `history --format epub --json` filters
 history; search uses repeatable `--ext` instead. Consult `zlib <command> --help`
 for additional flags. Search results carry `series`/`volume` when the uploader
-provided them. The search JSON's title field is `name` (there is no `title` key) and the size field is `size` (`filesize` reads as missing) — select those keys when summarizing results with jq.
+provided them. The search JSON's title field is `name` (there is no `title` key), the size field is `size` (`filesize` reads as missing), and `authors` is already a JSON array — `join` it, never `fromjson` (a field-previews dump stringifies it and tempts that call, which errors: array, not string) — select those keys when summarizing results with jq.
 
 Parse complete stdout as JSON before selecting fields or limiting rows; at
 `--count 10` the document is small enough to read directly. Do not pipe through
@@ -133,7 +144,10 @@ remain ambiguous. Reuse choices already made in the conversation.
 clearly best, present a decision card before downloading — candidate table (format/
 size/quality/pages), the quota cost, recommended option first (a clarify question
 works well) — and download only what the user picks; leave quota untouched while
-the question is unanswered. Include the multi-format/dual-edition bundle as one of
+the question is unanswered. If the clarify card times out, suspend: report that
+the card stands with quota untouched and execute when the user confirms by
+option number in chat — do not re-ask immediately and do not auto-execute the
+recommended default. Include the multi-format/dual-edition bundle as one of
 the choices: each file costs one quota, and the user often keeps both formats of
 one edition side by side.
 
@@ -145,7 +159,10 @@ keeps books in; if the user maintains a library inventory or catalog file, grep
 that first, since it also covers books stored outside the download directory.
 Filename search only: content/grep search cannot see inside zip-based formats
 (epub/mobi/azw3) and misses real duplicates (a July copy was re-downloaded this
-way, burning quota).
+way, burning quota). Run the filename check as several precise globs — title
+keyword, author surname, romanized author — instead of one brace-alternation
+pattern like `*{A,B}*`: brace globs are not expanded, so the pattern over-matches
+every file and the real signal drowns.
 If the same edition is already local, do not re-download — say where it is.
 Different volumes of a series and different editions of one title are not
 duplicates. An explicit user request to download again overrides this check.
@@ -202,7 +219,7 @@ Then render one interior page (`pdftoppm -png -r 60`) and vision-read it for
 sharpness, skew, cropped margins and watermark visibility before calling the
 delivery good. Report a scan copy as viewable/printable but not searchable (no
 text layer → no search/copy), note the watermark, and offer local OCR conversion
-rather than spending quota on another copy of the same scan.
+rather than spending quota on another copy of the same scan. For Chinese platform e-book PDFs (方正阿帕比/Apabi watermark), the file is re-typeset, so the PDF page count can be roughly half the site's print page count with content complete — judge completeness by structure anchors (CIP/版权页, 简介/目录, one interior sample from each chapter or dialogue, a natural closing page), never by matching page counts; the watermark may be faint and confined to a few pages, so render the cover and a couple of interiors before claiming its presence or absence.
 
 **Bulk same-series downloads (three or more books, each over 40 MB):** the
 agent shell caps foreground commands at 600 s, which five serial downloads
@@ -210,7 +227,11 @@ outlast (about 3000 s), and code-execution tools may gate parallel runs behind
 an approval. Start each download as its own background shell process instead;
 the environment's completion notification reports each result. Once all have
 finished, verify each file with `ls -l` before reporting success. Do not rerun
-the whole batch because one command timed out.
+the whole batch because one command timed out. When batching serial downloads in one zsh
+script, an unmatched glob in the setup line (e.g. `rm -f old*.json` with no matches) aborts
+the whole command line before the loop runs while trailing statements still execute — a
+fake ALL DONE with zero downloads and zero quota spent; avoid bare globs there and confirm
+the per-book progress log / result JSON files actually exist before trusting completion.
 
 For history re-downloads, use `zlib history --download "id:hash"`. For delivery
 requested by the user, follow the bundled [Kindle skill](../kindle/SKILL.md).
