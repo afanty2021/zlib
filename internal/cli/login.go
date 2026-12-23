@@ -159,6 +159,11 @@ func runLoginFlow(ctx context.Context, stdout, stderr io.Writer, opts loginFlowO
 	}, 0, nil
 }
 
+// saveAccounts persists the account store. A variable so a test can say the
+// persist fails: a read-only config directory does not fail a save on
+// Windows, where os.Chmod on a directory is a no-op.
+var saveAccounts = config.SaveAccounts
+
 // writeThroughLoginToAccount files a freshly saved session into the active
 // account entry in accounts.json. Without this, a re-login after session
 // expiry would fix session.json while rotation keeps replaying the stale
@@ -178,7 +183,7 @@ func writeThroughLoginToAccount(session config.Session) (string, bool, error) {
 	// A quota cache measured under the old credentials may not hold for the
 	// new login; drop it so rotation re-measures.
 	*account = config.AccountFromSession(store.Active, session)
-	if err := config.SaveAccounts(store); err != nil {
+	if err := saveAccounts(store); err != nil {
 		return store.Active, false, err
 	}
 	return store.Active, true, nil

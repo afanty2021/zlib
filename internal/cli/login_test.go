@@ -2,10 +2,10 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -59,23 +59,32 @@ func TestWriteThroughLoginToAccountWithoutStore(t *testing.T) {
 }
 
 // A failed persist must surface as an error, not masquerade as a no-op.
+// The save is stubbed rather than a directory made read-only: os.Chmod on a
+// directory is a no-op on Windows, so that injection never fails there.
 func TestWriteThroughLoginToAccountReportsSaveFailure(t *testing.T) {
-	home := isolateConfigHome(t)
+	isolateConfigHome(t)
 	if err := config.SaveAccounts(config.AccountStore{
 		Active:   "one",
 		Accounts: []config.Account{{Name: "one", Cookies: map[string]string{"session": "stale"}}},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(home, ".config", "zlib")
-	if err := os.Chmod(dir, 0o500); err != nil {
-		t.Fatal(err)
+	previous := saveAccounts
+	saved := false
+	saveAccounts = func(config.AccountStore) error {
+		saved = true
+		return errors.New("disk full")
 	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-	if _, updated, werr := writeThroughLoginToAccount(config.Session{
+	t.Cleanup(func() { saveAccounts = previous })
+
+	name, updated, werr := writeThroughLoginToAccount(config.Session{
 		Cookies: map[string]string{"session": "fresh"},
-	}); updated || werr == nil {
-		t.Fatalf("write-through with a read-only config dir = updated %v, err %v; want error", updated, werr)
+	})
+	if !saved {
+		t.Fatal("write-through never attempted to persist the refreshed account")
+	}
+	if updated || werr == nil || name != "one" {
+		t.Fatalf("write-through with a failing save = %q, %v, %v; want one, false, error", name, updated, werr)
 	}
 }
 
