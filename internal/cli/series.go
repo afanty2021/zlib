@@ -21,8 +21,11 @@ const seriesSearchPages = 5
 var seriesCmd = &cobra.Command{
 	Use:   "series <book-id>",
 	Short: "List the other books in a book's series",
-	Long: "List every indexed book in the same series as the given book\n" +
+	Long: "Best-effort listing of books in the same series as the given book\n" +
 		"(referenced the same way as `zlib download`, id:hash).\n" +
+		"The listing is search-based: the series name is searched and the\n" +
+		"first five pages of results are filtered by the series field, so a\n" +
+		"volume whose title does not surface in those pages may be missing.\n" +
 		"Series metadata is filled in by uploaders and not present on every book;\n" +
 		"when it is missing, `zlib similar` is the better next step.",
 	Args: cobra.ExactArgs(1),

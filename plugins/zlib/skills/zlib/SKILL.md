@@ -289,8 +289,7 @@ report it as already in WeRead, not as a new import. TXT files can be up to
 ## Account ban recovery (search layer)
 
 When `zlib search` returns `Access denied` the account is banned from search.
-The cron backfill job stops the entire round and reports (see
-[zlib-book-backfill](../zlib-book-backfill/SKILL.md)). **But a user's direct
+A cron backfill job stops the entire round and reports. **But a user's direct
 request to find a specific book is NOT a cron round** — make ONE real search
 termination check on the user's behalf (a single `zlib search` call). If it
 returns books, the ban is lifted and resume normal operations. If it returns

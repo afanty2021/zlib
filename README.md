@@ -325,15 +325,17 @@ Notes:
 ## Series and similar books
 
 `zlib similar` shows Z-Library's own recommendations for books related to a
-book; `zlib series` lists every indexed book in the same series as the given
+book; `zlib series` best-effort lists books in the same series as the given
 book — including the queried book itself — ordered for shelf reading (volume,
-then year, then title). Both take the same book reference as `download`
-(`id:hash`) and print a table whose ID column feeds straight into
-`zlib download`.
+then year, then title). The listing is search-based (the first five pages of
+results for the series name, filtered by the series field), so a volume may
+be missing if its title does not surface in those pages. Both take the same
+book reference as `download` (`id:hash`) and print a table whose ID column
+feeds straight into `zlib download`.
 
 ```bash
 zlib similar 13955378:a49630            # server recommendations, static table
-zlib series 24199554:c524c9             # all volumes of the series
+zlib series 24199554:c524c9             # volumes found in the series
 zlib series 24199554:c524c9 --json      # {"series": "...", "books": [...]}
 ```
 
