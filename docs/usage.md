@@ -135,6 +135,23 @@ To download a history entry directly, copy its full book reference:
 zlib history --download "id:hash" --dir ./books
 ```
 
+## Similar and series books
+
+```sh
+zlib similar "id:hash"
+zlib series "id:hash"
+zlib series "id:hash" --json
+```
+
+`similar` shows Z-Library's own recommendations for books related to the
+given book; recommendations carry only title and author. `series` best-effort
+lists books in the same series, ordered by volume, then year, then title —
+the listing is search-based (the first five pages of results for the series
+name, filtered by the series field), so a volume may be missing if its title
+does not surface in those pages. Both take the same book reference as
+`download` (`id:hash`); a book with no series recorded makes `series` error
+out and steer to `similar`.
+
 ## Account and appearance
 
 ```sh

@@ -49,6 +49,9 @@ var searchCmd = &cobra.Command{
 			}
 			deliver := deliveryFlags(cmd)
 
+			// autoKindle is passed twice: once into the model built per
+			// attempt and once as the pre-client shortcut; the two must
+			// agree (see runDownloadWithRotation).
 			return runDownloadWithRotation(func(c *zlib.Client) downloadModel {
 				model := newDownloadModel(selected.selectedID, dir, c)
 				model.autoKindle = selected.kindleShortcut

@@ -47,12 +47,12 @@ not prove a site outage. When `doctor` returns `[]` and a proxy is configured,
 probe the proxy port first (read it from `~/.config/zlib/.env`; `lsof -i :<port>`
 or `nc -z 127.0.0.1 <port>` — nothing listening = local proxy process down, a
 local fix, not a Z-Library outage). Restore the proxy first when it is a system
-VPN tunnel — on this machine the tunnel is a macOS VPN service shown by
-`scutil --nc list` (`(Disconnected)` while down; e.g. Shadowrocket): start it
-with `scutil --nc start Shadowrocket`, wait ~15 s, confirm the port answers
-(`nc -z 127.0.0.1 <port>`) and rerun `zlib doctor --json`. That is full
-recovery with no user action. If the tunnel is Connected but the port is still
-dead, the proxy app itself is down — then bypass it for the round:
+VPN tunnel: bring the tunnel up with the OS VPN controls (on macOS, `scutil --nc
+list` shows disconnected tunnels and `scutil --nc start <service>` raises one),
+wait ~15 s, confirm the port answers (`nc -z 127.0.0.1 <port>`) and rerun
+`zlib doctor --json`. That is full recovery with no user action. If the tunnel
+is connected but the port is still dead, the proxy app itself is down — then
+bypass it for the round:
 `ZLIB_PROXY="" zlib doctor --json` probes direct; a healthy domain
 found that way serves the round via `ZLIB_PROXY="" ZLIB_DOMAIN=<domain> zlib ...`
 (built-in domains only — the saved session carries over, no re-login). Note a

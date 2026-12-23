@@ -1,11 +1,43 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	zlib "github.com/heartleo/zlib/internal/zlib"
 )
+
+// A book with no series metadata is a precondition failure, not an empty
+// listing: the command errors and points at `zlib similar`.
+func TestSeriesWithoutSeriesMetadataErrors(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/eapi/book/1/abc" {
+			t.Errorf("request = %s, want /eapi/book/1/abc", r.URL.Path)
+		}
+		json.NewEncoder(w).Encode(map[string]any{
+			"success": 1,
+			"book":    map[string]any{"id": 1, "hash": "abc", "title": "No series here"},
+		})
+	}))
+	defer server.Close()
+
+	prevLoad := loadClient
+	loadClient = func() (*zlib.Client, error) {
+		c := zlib.NewClient(zlib.WithDomain(server.URL))
+		c.SetCookies(map[string]string{"remix_userid": "1", "remix_userkey": "demo"})
+		return c, nil
+	}
+	t.Cleanup(func() { loadClient = prevLoad })
+
+	_, err := executeRootForTest(t, "series", "1:abc")
+	if err == nil || !strings.Contains(err.Error(), "no series recorded") || !strings.Contains(err.Error(), "zlib similar") {
+		t.Fatalf("series without metadata: err = %v, want no-series error steering to similar", err)
+	}
+}
 
 func fakeSeriesSearch(pages map[int]zlib.SearchResult) searchPageFunc {
 	return func(query string, page, count int, opts *zlib.SearchOptions) (zlib.SearchResult, error) {

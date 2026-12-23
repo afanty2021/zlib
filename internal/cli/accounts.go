@@ -55,6 +55,15 @@ var accountsAddCmd = &cobra.Command{
 			email, _ := cmd.Flags().GetString("email")
 			password, _ := cmd.Flags().GetString("password")
 			cookieFile, _ := cmd.Flags().GetString("cookies")
+			// Same domain handling as `zlib login`: on a first run the
+			// interactive picker offers a domain instead of failing.
+			domain, cancelled, derr := resolveLoginDomainInteractive(cmd, domain)
+			if cancelled {
+				return nil
+			}
+			if derr != nil {
+				return derr
+			}
 			session, imported, err := runLoginFlow(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), loginFlowOptions{
 				Email:      email,
 				Password:   password,

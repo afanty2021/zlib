@@ -23,9 +23,10 @@ const skipped = /^site\/zh\//;
 
 // docs/ and every skill file must be English: repo-readme keeps Chinese
 // README templates in its references. site.md quotes Chinese strings from the
-// zh site as line-breaking test data. zlib/SKILL.md quotes the CJK author
-// pair from the Nov-2026 CITIC cover misread as the test data for its
-// edition-pinning rule.
+// zh site as line-breaking test data. zlib/SKILL.md quotes Chinese terms as
+// test data for its identification rules: CIP copyright-page fields
+// (author/translator/ISBN/year), the Apabi platform watermark, and the
+// author pair from a cover misread that pins edition attribution.
 const englishOnly = [/^docs\//, /^\.agents\/skills\//, /^plugins\/[^/]+\/skills\//];
 const cjkAllowed = [
   /^docs\/site\.md$/,
@@ -89,7 +90,7 @@ const rules = [
     // after the paren keeps prose hex (book hashes, IPs) out of scope.
     name: 'git log debris',
     find: line =>
-      /^ ?[0-9a-f]{7,40} \((?:feat|fix|chore|docs|test|style|refactor|perf|build|ci|revert)[:)]/.test(line)
+      /^(?: ?[-*+] )? ?[0-9a-f]{7,40} \((?:feat|fix|chore|docs|test|style|refactor|perf|build|ci|revert)[:)]/.test(line)
         ? [line.trim()]
         : [],
   },

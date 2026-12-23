@@ -116,7 +116,8 @@ func TestLogoutRefusesWhenAccountsConfigured(t *testing.T) {
 // absent store), so logout deletes it instead of refusing.
 func TestLogoutPassesThroughEmptyAccountStore(t *testing.T) {
 	seedSession(t, "1")
-	if err := os.WriteFile(config.AccountsPath(), []byte(`{"active":"","accounts":[]}`), 0o600); err != nil {
+	// AccountsPath is for messages only; seed the store through SaveAccounts.
+	if err := config.SaveAccounts(config.AccountStore{Active: "", Accounts: []config.Account{}}); err != nil {
 		t.Fatalf("writing the empty store: %v", err)
 	}
 	if _, err := runAccountsCLI(t, "logout"); err != nil {

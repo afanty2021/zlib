@@ -25,25 +25,9 @@ var loginCmd = &cobra.Command{
 		password, _ := cmd.Flags().GetString("password")
 		cookieFile, _ := cmd.Flags().GetString("cookies")
 		domain, _ := cmd.Flags().GetString("domain")
-		domain, err := resolveLoginDomain(domain)
-		if errors.Is(err, errLoginDomainMissing) && isInteractive() {
-			// First run: let the user pick a domain, then log in with it.
-			store, serr := newSettingsStore()
-			if serr != nil {
-				return serr
-			}
-			picker, serr := newSettingsModel(cmd.Context(), store, "domain")
-			if serr != nil {
-				return serr
-			}
-			picker.loginGuide = true
-			if serr := runSettingsTUI(picker, ""); serr != nil {
-				return serr
-			}
-			if loginDomainMissing() {
-				return nil // backed out, as from the login form
-			}
-			domain, err = resolveLoginDomain("")
+		domain, cancelled, err := resolveLoginDomainInteractive(cmd, domain)
+		if cancelled {
+			return nil // backed out of the domain picker
 		}
 		if err != nil {
 			return err
@@ -263,6 +247,35 @@ func resolveLoginDomain(flagDomain string) (string, error) {
 
 	example := zlib.DefaultEAPIDomain
 	return "", fmt.Errorf("%w: pass --domain %s or set %s=%s (for example in ~/.config/zlib/.env)", errLoginDomainMissing, example, zlib.EnvDomain, example)
+}
+
+// resolveLoginDomainInteractive resolves the login domain, offering the
+// domain picker on an interactive terminal when neither --domain nor
+// ZLIB_DOMAIN names one, so a first run picks a domain instead of failing
+// on the missing setting. cancelled reports the user backing out of the
+// picker, which callers treat as a quiet abort, as from the login form.
+func resolveLoginDomainInteractive(cmd *cobra.Command, flagDomain string) (domain string, cancelled bool, err error) {
+	domain, err = resolveLoginDomain(flagDomain)
+	if !errors.Is(err, errLoginDomainMissing) || !isInteractive() {
+		return domain, false, err
+	}
+	store, serr := newSettingsStore()
+	if serr != nil {
+		return "", false, serr
+	}
+	picker, serr := newSettingsModel(cmd.Context(), store, "domain")
+	if serr != nil {
+		return "", false, serr
+	}
+	picker.loginGuide = true
+	if serr := runSettingsTUI(picker, ""); serr != nil {
+		return "", false, serr
+	}
+	if loginDomainMissing() {
+		return "", true, nil
+	}
+	domain, err = resolveLoginDomain("")
+	return domain, false, err
 }
 
 // errLoginDomainMissing means neither --domain nor ZLIB_DOMAIN names a domain.

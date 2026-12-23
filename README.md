@@ -277,8 +277,8 @@ Each Z-Library account gets its own daily download quota. Configure several
 and `download` (and the other CLI download paths — search Enter, `history
 --download`, favorites and the book feeds) rotates automatically: when the
 server rejects a download with the daily-limit error, the CLI marks that
-account exhausted and retries with
-the next account that may still have quota. The rotation order is the active
+account exhausted and retries with the next account that may still have
+quota. The rotation order is the active
 account first, then the rest. An account is tried at most once per pass; when
 every account looks spent, the CLI re-checks the quotas with the server once
 and makes a second pass if any quota came back (this is also how the reset

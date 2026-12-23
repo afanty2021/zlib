@@ -67,6 +67,10 @@ func (m profilePageModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case profileLoadedMsg:
 		m.profile, m.err, m.loaded = msg.profile, msg.err, true
+		if m.err == nil {
+			// Same cache refresh as the CLI profile command.
+			recordAccountQuota(msg.profile.DownloadLimit)
+		}
 		m.updateContent()
 		return m, nil
 	case tea.KeyPressMsg:

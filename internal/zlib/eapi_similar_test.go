@@ -9,6 +9,30 @@ import (
 	"testing"
 )
 
+// An empty result must come back as an empty non-nil slice, so the CLI's
+// --json output prints "books":[] and never null.
+func TestSimilarBooksEmptyResultIsNonNil(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"success": 1})
+	}))
+	defer server.Close()
+
+	c := NewClient(WithDomain(server.URL))
+	c.SetMode(ClientModeEAPI)
+	c.SetCookies(map[string]string{"remix_userid": "123", "remix_userkey": "key123"})
+
+	books, err := c.SimilarBooks("1:abc")
+	if err != nil {
+		t.Fatalf("SimilarBooks() error = %v", err)
+	}
+	if books == nil {
+		t.Fatal("SimilarBooks() = nil, want empty non-nil slice")
+	}
+	if len(books) != 0 {
+		t.Fatalf("SimilarBooks() = %+v, want empty", books)
+	}
+}
+
 func TestSimilarBooksMapsRecommendations(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/eapi/book/13955378/a49630/similar" || r.Method != http.MethodGet {
