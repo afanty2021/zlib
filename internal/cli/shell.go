@@ -686,6 +686,10 @@ func (m *shellModel) dispatch(value string) tea.Cmd {
 		return m.open("login", form)
 	case "logout":
 		if !m.signedIn {
+			if err := logoutBlockedByAccounts(); err != nil {
+				m.setError(err.Error())
+				return nil
+			}
 			removed, err := clearSavedSession()
 			if err != nil {
 				m.setError("Could not log out: " + err.Error())
@@ -1069,6 +1073,11 @@ func (m *shellModel) completed() tea.Cmd {
 		if page.confirmed {
 			switch m.kind {
 			case "logout":
+				if err := logoutBlockedByAccounts(); err != nil {
+					m.restore()
+					m.setError(err.Error())
+					return nil
+				}
 				_, err := clearSavedSession()
 				if err != nil {
 					m.restore()
@@ -1143,9 +1152,11 @@ func shellLogin(ctx context.Context, fields []formField) shellText {
 	if err = ctx.Err(); err != nil {
 		return shellText{err: err}
 	}
-	err = config.SaveSession(config.Session{Cookies: c.Cookies(), Domain: c.Domain(), Mode: string(zlib.ClientModeEAPI)})
+	session := config.Session{Cookies: c.Cookies(), Domain: c.Domain(), Mode: string(zlib.ClientModeEAPI)}
+	err = config.SaveSession(session)
 	if err == nil {
 		_ = rememberLoginEmail(fields[0].value)
+		writeThroughLoginToAccount(session)
 	}
 	return shellText{text: "Logged in", err: err}
 }

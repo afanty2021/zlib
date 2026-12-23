@@ -365,10 +365,12 @@ func (a *webApp) login(w http.ResponseWriter, r *http.Request) {
 			}
 			a.prefs = next
 		}
-		if err = config.SaveSession(config.Session{Domain: c.Domain(), Cookies: c.Cookies(), Mode: string(c.Mode())}); err != nil {
+		session := config.Session{Domain: c.Domain(), Cookies: c.Cookies(), Mode: string(c.Mode())}
+		if err = config.SaveSession(session); err != nil {
 			server.Fail(w, 500, "save_failed")
 			return
 		}
+		writeThroughLoginToAccount(session)
 		server.JSON(w, true)
 		return
 	}
@@ -378,6 +380,10 @@ func (a *webApp) login(w http.ResponseWriter, r *http.Request) {
 func (a *webApp) logout(w http.ResponseWriter, r *http.Request) {
 	a.libraryMu.Lock()
 	defer a.libraryMu.Unlock()
+	if err := logoutBlockedByAccounts(); err != nil {
+		server.Fail(w, 409, "accounts_configured")
+		return
+	}
 	if _, err := config.RemoveSession(); err != nil {
 		server.Fail(w, 500, "save_failed")
 		return

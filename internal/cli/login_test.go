@@ -12,6 +12,51 @@ import (
 	"github.com/heartleo/zlib/internal/zlib"
 )
 
+// A fresh login must refresh the active account's stored credentials
+// (shell and serve logins share this path with the CLI login), and drop the
+// quota cache measured under the old credentials.
+func TestWriteThroughLoginToAccount(t *testing.T) {
+	isolateConfigHome(t)
+	stale := 0
+	if err := config.SaveAccounts(config.AccountStore{
+		Active: "one",
+		Accounts: []config.Account{{
+			Name: "one", Cookies: map[string]string{"session": "stale"},
+			Domain: zlib.DefaultEAPIDomain, Mode: string(zlib.ClientModeEAPI),
+			Remaining: &stale, CheckedAt: "2026-01-01T00:00:00Z",
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	name, updated := writeThroughLoginToAccount(config.Session{
+		Cookies: map[string]string{"session": "fresh"},
+		Domain:  zlib.DefaultEAPIDomain, Mode: string(zlib.ClientModeEAPI),
+	})
+	if !updated || name != "one" {
+		t.Fatalf("writeThroughLoginToAccount() = %q, %v; want one, true", name, updated)
+	}
+	store, _, err := config.LoadAccountsOptional()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Accounts[0].Cookies["session"]; got != "fresh" {
+		t.Fatalf("active account kept stale cookies: %q", got)
+	}
+	if store.Accounts[0].Remaining != nil {
+		t.Fatal("quota cache survived the credential refresh")
+	}
+}
+
+func TestWriteThroughLoginToAccountWithoutStore(t *testing.T) {
+	isolateConfigHome(t)
+	if name, updated := writeThroughLoginToAccount(config.Session{Cookies: map[string]string{"session": "fresh"}}); updated || name != "" {
+		t.Fatalf("writeThroughLoginToAccount() without a store = %q, %v; want no-op", name, updated)
+	}
+	if _, exists, _ := config.LoadAccountsOptional(); exists {
+		t.Fatal("write-through created an accounts store")
+	}
+}
+
 func TestResolveLoginDomain(t *testing.T) {
 	tests := []struct {
 		name       string

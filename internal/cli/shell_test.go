@@ -642,6 +642,71 @@ func TestShellLogoutWhenAlreadySignedOut(t *testing.T) {
 	}
 }
 
+// The shell must honour the same accounts guard as `zlib logout`: with
+// accounts configured, a confirmed /logout leaves session.json and the
+// signed-in state alone instead of stranding the account store.
+func TestShellLogoutRefusesWhenAccountsConfigured(t *testing.T) {
+	path := isolateShellSession(t)
+	withLoginDomain(t)
+	if err := os.WriteFile(path, []byte(`{"cookies":{"session":"test"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveAccounts(config.AccountStore{
+		Active:   "one",
+		Accounts: []config.Account{{Name: "one", Cookies: map[string]string{"session": "test"}, Domain: zlib.DefaultEAPIDomain, Mode: string(zlib.ClientModeEAPI)}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m := newShellModel()
+	if !m.signedIn {
+		t.Fatal("test session was not loaded")
+	}
+	list := newBookFeedSelectModel("Recommended", nil)
+	list.state = searchStateResults
+	list.books = []zlib.Book{{ID: "1", Name: "First"}}
+	m.open("list", list)
+	m.dispatch("/logout")
+	confirm := m.page.(shellConfirm)
+	confirm.confirmed = true
+	m.page = confirm
+	m, _ = shellStep(m, shellEvent{generation: m.generation, msg: tea.QuitMsg{}})
+	if !m.signedIn || m.kind != "list" {
+		t.Fatalf("refused logout changed state: signedIn=%v kind=%q", m.signedIn, m.kind)
+	}
+	if !strings.Contains(m.status, "multiple accounts") {
+		t.Fatalf("refused logout gave no reason: %q", m.status)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("refused logout removed the session: %v", err)
+	}
+}
+
+// The signed-out stale-session branch of /logout goes through the same
+// guard: a stale file must survive while accounts are configured.
+func TestShellSignedOutLogoutRefusesWhenAccountsConfigured(t *testing.T) {
+	path := isolateShellSession(t)
+	if err := config.SaveAccounts(config.AccountStore{
+		Active:   "one",
+		Accounts: []config.Account{{Name: "one", Cookies: map[string]string{"session": "test"}, Domain: zlib.DefaultEAPIDomain, Mode: string(zlib.ClientModeEAPI)}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m := newShellModel()
+	if m.signedIn {
+		t.Fatal("model started signed in without a session file")
+	}
+	if err := os.WriteFile(path, []byte(`{"cookies":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.dispatch("/logout")
+	if !strings.Contains(m.status, "multiple accounts") {
+		t.Fatalf("signed-out logout with accounts gave no refusal: %q", m.status)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("refused signed-out logout removed the stale session: %v", err)
+	}
+}
+
 func TestShellPartialCommandEnterOpensSelectedScreen(t *testing.T) {
 	m := newShellModel()
 	m, _ = shellStep(m, tea.WindowSizeMsg{Width: 80, Height: 24})
