@@ -263,6 +263,10 @@ export function msg(code: string) {
       "Reconnect your Z-Library account in Settings.",
       "请在设置中重新登录 Z-Library。",
     ],
+    accounts_configured: [
+      "Multiple accounts are configured. Remove one with `zlib accounts remove`, or all with `zlib accounts clear`.",
+      "已配置多个账号。请用 `zlib accounts remove` 删除一个，或用 `zlib accounts clear` 全部删除。",
+    ],
     diagnostics_interrupted: [
       "Mirror checks were interrupted. Run the check again.",
       "镜像检测中断，请重新检测。",

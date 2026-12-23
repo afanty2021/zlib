@@ -11,7 +11,7 @@ import (
 type eapiSimilarBook struct {
 	ID     any    `json:"id"`
 	Hash   string `json:"hash"`
-	ISBN   string `json:"isbn"`
+	ISBN   any    `json:"isbn"`
 	URL    string `json:"url"`
 	Title  string `json:"title"`
 	Author string `json:"author"`
@@ -63,7 +63,7 @@ func (c *Client) SimilarBooks(ref string) ([]Book, error) {
 		book := Book{
 			ID:      id,
 			Hash:    item.Hash,
-			ISBN:    item.ISBN,
+			ISBN:    eapiString(item.ISBN),
 			URL:     absolutizeURL(c.domain, item.URL),
 			Name:    item.Title,
 			Authors: nil,

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -28,12 +29,12 @@ func TestWriteThroughLoginToAccount(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	name, updated := writeThroughLoginToAccount(config.Session{
+	name, updated, werr := writeThroughLoginToAccount(config.Session{
 		Cookies: map[string]string{"session": "fresh"},
 		Domain:  zlib.DefaultEAPIDomain, Mode: string(zlib.ClientModeEAPI),
 	})
-	if !updated || name != "one" {
-		t.Fatalf("writeThroughLoginToAccount() = %q, %v; want one, true", name, updated)
+	if werr != nil || !updated || name != "one" {
+		t.Fatalf("writeThroughLoginToAccount() = %q, %v, %v; want one, true, nil", name, updated, werr)
 	}
 	store, _, err := config.LoadAccountsOptional()
 	if err != nil {
@@ -49,11 +50,32 @@ func TestWriteThroughLoginToAccount(t *testing.T) {
 
 func TestWriteThroughLoginToAccountWithoutStore(t *testing.T) {
 	isolateConfigHome(t)
-	if name, updated := writeThroughLoginToAccount(config.Session{Cookies: map[string]string{"session": "fresh"}}); updated || name != "" {
-		t.Fatalf("writeThroughLoginToAccount() without a store = %q, %v; want no-op", name, updated)
+	if name, updated, werr := writeThroughLoginToAccount(config.Session{Cookies: map[string]string{"session": "fresh"}}); updated || name != "" || werr != nil {
+		t.Fatalf("writeThroughLoginToAccount() without a store = %q, %v, %v; want no-op", name, updated, werr)
 	}
 	if _, exists, _ := config.LoadAccountsOptional(); exists {
 		t.Fatal("write-through created an accounts store")
+	}
+}
+
+// A failed persist must surface as an error, not masquerade as a no-op.
+func TestWriteThroughLoginToAccountReportsSaveFailure(t *testing.T) {
+	home := isolateConfigHome(t)
+	if err := config.SaveAccounts(config.AccountStore{
+		Active:   "one",
+		Accounts: []config.Account{{Name: "one", Cookies: map[string]string{"session": "stale"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(home, ".config", "zlib")
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if _, updated, werr := writeThroughLoginToAccount(config.Session{
+		Cookies: map[string]string{"session": "fresh"},
+	}); updated || werr == nil {
+		t.Fatalf("write-through with a read-only config dir = updated %v, err %v; want error", updated, werr)
 	}
 }
 

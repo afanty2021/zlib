@@ -370,7 +370,9 @@ func (a *webApp) login(w http.ResponseWriter, r *http.Request) {
 			server.Fail(w, 500, "save_failed")
 			return
 		}
-		writeThroughLoginToAccount(session)
+		// The session is saved; a failed account refresh is not a login
+		// failure, so the request still succeeds.
+		_, _, _ = writeThroughLoginToAccount(session)
 		server.JSON(w, true)
 		return
 	}

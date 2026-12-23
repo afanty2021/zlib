@@ -33,6 +33,32 @@ func TestSimilarBooksEmptyResultIsNonNil(t *testing.T) {
 	}
 }
 
+// A numeric ISBN must not fail the whole envelope decode.
+func TestSimilarBooksMapsNumericISBN(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{
+			"success": 1,
+			"books": []map[string]any{{
+				"id": 5592604, "hash": "a8d65c", "isbn": 9780261102217,
+				"url": "/book/x.html", "title": "Numeric ISBN", "author": "A",
+			}},
+		})
+	}))
+	defer server.Close()
+
+	c := NewClient(WithDomain(server.URL))
+	c.SetMode(ClientModeEAPI)
+	c.SetCookies(map[string]string{"remix_userid": "123", "remix_userkey": "key123"})
+
+	books, err := c.SimilarBooks("1:abc")
+	if err != nil {
+		t.Fatalf("SimilarBooks() error = %v", err)
+	}
+	if len(books) != 1 || books[0].ISBN != "9780261102217" {
+		t.Fatalf("SimilarBooks() = %+v, want one book with ISBN 9780261102217", books)
+	}
+}
+
 func TestSimilarBooksMapsRecommendations(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/eapi/book/13955378/a49630/similar" || r.Method != http.MethodGet {

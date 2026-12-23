@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/heartleo/zlib/internal/config"
 	"github.com/heartleo/zlib/internal/zlib"
 )
 
@@ -401,5 +402,76 @@ func TestWebHistoryCovers(t *testing.T) {
 	a.bookCover(bw, br)
 	if bw.Code != 400 {
 		t.Fatalf("expected 400 for invalid ref, got %d", bw.Code)
+	}
+}
+
+// The web UI must honour the same accounts guard as `zlib logout`: with
+// accounts configured, logout is refused and session.json survives.
+func TestWebLogoutRefusedWhenAccountsConfigured(t *testing.T) {
+	// ZLIB_DATA_DIR redirects the config dir, so set it before seeding.
+	dir := t.TempDir()
+	t.Setenv("ZLIB_DATA_DIR", dir)
+	for _, k := range settingEnvNames() {
+		t.Setenv(k, "")
+	}
+	if err := config.SaveAccounts(config.AccountStore{
+		Active:   "one",
+		Accounts: []config.Account{{Name: "one", Cookies: map[string]string{"remix_userid": "1", "remix_userkey": "key"}, Domain: zlib.DefaultEAPIDomain, Mode: string(zlib.ClientModeEAPI)}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveSession(config.Session{
+		Cookies: map[string]string{"remix_userid": "1", "remix_userkey": "key"},
+		Domain:  zlib.DefaultEAPIDomain, Mode: string(zlib.ClientModeEAPI),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var log bytes.Buffer
+	h, err := newWeb(dir, &log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := strings.TrimSpace(strings.TrimPrefix(log.String(), "One-time setup token: "))
+	const session = "/api/v1/session"
+	var cookie *http.Cookie
+	call := func(method, path string, in any, want int) string {
+		t.Helper()
+		b, _ := json.Marshal(in)
+		r := httptest.NewRequest(method, "http://localhost"+path, bytes.NewReader(b))
+		r.Header.Set("X-Zlib-Web", "1")
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s got %d, want %d", method, path, w.Code, want)
+		}
+		if c := w.Result().Cookies(); len(c) > 0 {
+			cookie = c[0]
+		}
+		return w.Body.String()
+	}
+	call("POST", session, map[string]string{"Token": token, "Password": "fixture-admin"}, 200)
+	var info struct{ CSRF string }
+	if err := json.Unmarshal([]byte(call("GET", session, nil, 200)), &info); err != nil {
+		t.Fatal(err)
+	}
+	// Fetch the CSRF token for the guarded call through a raw request, as
+	// the session cookie is already established.
+	// The Z-Library session logout is POST /api/v1/logout; /session/logout
+	// only ends the web-admin session.
+	r := httptest.NewRequest("POST", "http://localhost/api/v1/logout", bytes.NewReader([]byte(`{}`)))
+	r.Header.Set("X-Zlib-Web", "1")
+	r.Header.Set("X-CSRF-Token", info.CSRF)
+	r.AddCookie(cookie)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 409 {
+		t.Fatalf("logout with accounts got %d, want 409", w.Code)
+	}
+	if _, err := config.LoadSession(); err != nil {
+		t.Fatalf("refused logout removed session.json: %v", err)
 	}
 }

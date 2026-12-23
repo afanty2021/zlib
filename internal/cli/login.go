@@ -47,7 +47,10 @@ var loginCmd = &cobra.Command{
 		if err := config.SaveSession(session); err != nil {
 			return fmt.Errorf("failed to save session: %w", err)
 		}
-		if name, updated := writeThroughLoginToAccount(session); updated {
+		if name, updated, werr := writeThroughLoginToAccount(session); werr != nil {
+			// The session is saved; only the account refresh failed.
+			lipgloss.Fprintf(cmd.ErrOrStderr(), "Logged in, but could not refresh the stored credentials of active account %s: %v\n", name, werr)
+		} else if updated {
 			fmt.Fprintf(cmd.OutOrStdout(), "%s Updated the stored credentials of active account %s.\n", colorCyan(symbolInfo), name)
 		}
 
@@ -160,23 +163,25 @@ func runLoginFlow(ctx context.Context, stdout, stderr io.Writer, opts loginFlowO
 // account entry in accounts.json. Without this, a re-login after session
 // expiry would fix session.json while rotation keeps replaying the stale
 // cookies stored for the account — and the next account switch would
-// overwrite the new session with the old credentials.
-func writeThroughLoginToAccount(session config.Session) (string, bool) {
+// overwrite the new session with the old credentials. The returned error is
+// only a failure to persist the refreshed entry: the session itself is
+// already saved, so callers warn rather than fail the login.
+func writeThroughLoginToAccount(session config.Session) (string, bool, error) {
 	store, exists, err := config.LoadAccountsOptional()
 	if err != nil || !exists || store.Active == "" {
-		return "", false
+		return "", false, nil
 	}
 	account := store.Find(store.Active)
 	if account == nil {
-		return "", false
+		return "", false, nil
 	}
 	// A quota cache measured under the old credentials may not hold for the
 	// new login; drop it so rotation re-measures.
 	*account = config.AccountFromSession(store.Active, session)
 	if err := config.SaveAccounts(store); err != nil {
-		return "", false
+		return store.Active, false, err
 	}
-	return store.Active, true
+	return store.Active, true, nil
 }
 
 // reportPersistedDomain records the domain a login just used as ZLIB_DOMAIN in

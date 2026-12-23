@@ -1156,7 +1156,9 @@ func shellLogin(ctx context.Context, fields []formField) shellText {
 	err = config.SaveSession(session)
 	if err == nil {
 		_ = rememberLoginEmail(fields[0].value)
-		writeThroughLoginToAccount(session)
+		// The session is saved; a failed account refresh is not a login
+		// failure and the TUI has no stderr channel to warn on.
+		_, _, _ = writeThroughLoginToAccount(session)
 	}
 	return shellText{text: "Logged in", err: err}
 }

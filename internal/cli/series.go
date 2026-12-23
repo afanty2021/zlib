@@ -48,7 +48,9 @@ var seriesCmd = &cobra.Command{
 			return fmt.Errorf("this book has no series recorded (the uploader did not fill it in); try `zlib similar %s` for same-topic recommendations", args[0])
 		}
 
-		books, err := collectSameSeries(c.Search, book, series, seriesSearchPages)
+		books, err := collectSameSeries(func(query string, page, count int, opts *zlib.SearchOptions) (zlib.SearchResult, error) {
+			return c.SearchContext(cmd.Context(), query, page, count, opts)
+		}, book, series, seriesSearchPages)
 		if err != nil {
 			return err
 		}
