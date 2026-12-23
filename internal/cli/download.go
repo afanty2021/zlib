@@ -33,11 +33,9 @@ var downloadCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		c, err := loadClient()
-		if err != nil {
-			return err
-		}
-		return runDownload(newDownloadModel(args[0], dir, c), deliveryFlags(cmd), cmd)
+		return runDownloadWithRotation(func(c *zlib.Client) downloadModel {
+			return newDownloadModel(args[0], dir, c)
+		}, dir, deliveryFlags(cmd), false, cmd)
 	},
 }
 
@@ -82,6 +80,16 @@ type kindleResult struct {
 	Error string `json:"error,omitempty"`
 }
 
+// jsonRequested reports whether the command was invoked with --json; commands
+// without the flag never request JSON output.
+func jsonRequested(cmd *cobra.Command) bool {
+	if cmd.Flags().Lookup("json") == nil {
+		return false
+	}
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	return jsonOut
+}
+
 // runDownload executes the download described by m — through the bubbletea
 // progress UI on an interactive terminal, or a plain path otherwise (see
 // isInteractive) — then reports the saved file and optionally delivers it to
@@ -92,10 +100,7 @@ func runDownload(m downloadModel, deliver deliveries, cmd *cobra.Command) error 
 	if m.autoKindle {
 		deliver.kindle = true
 	}
-	jsonOut := false
-	if cmd.Flags().Lookup("json") != nil {
-		jsonOut, _ = cmd.Flags().GetBool("json")
-	}
+	jsonOut := jsonRequested(cmd)
 	if !jsonOut && !m.autoKindle {
 		dir, proceed, err := chooseDownloadDirectory(cmd, m.dir)
 		if err != nil {
@@ -200,7 +205,10 @@ func (m downloadModel) runPlain(status io.Writer) (downloadModel, error) {
 			return m, fmt.Errorf("failed to fetch book: %w", err)
 		}
 		if book.DownloadURL == "" {
-			return m, fmt.Errorf("no download URL available for book %s", m.id)
+			// The page's download button was replaced by an "unavailable"
+			// marker — on the HTML site that is the daily limit's most
+			// common shape, so it carries a sentinel rotation can confirm.
+			return m, fmt.Errorf("%w: %s", zlib.ErrNoDownloadURL, m.id)
 		}
 		downloadURL, name = book.DownloadURL, book.Name
 	}
@@ -397,7 +405,7 @@ func (m downloadModel) fetchCmd() tea.Cmd {
 			return errMsg{fmt.Errorf("failed to fetch book: %w", err)}
 		}
 		if book.DownloadURL == "" {
-			return errMsg{fmt.Errorf("no download URL available for book %s", m.id)}
+			return errMsg{fmt.Errorf("%w: %s", zlib.ErrNoDownloadURL, m.id)}
 		}
 		return fetchDoneMsg{book}
 	}

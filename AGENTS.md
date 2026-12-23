@@ -22,7 +22,7 @@ remove it from history, forks or tags.
 
 | Layer | What it catches | Where |
 | --- | --- | --- |
-| `node scripts/check-docs.mjs` | Local paths, the current OS username, emails, private IPs and credential values in every Markdown, skill, tape and example file (plus `docs/handoff.md` and `CLAUDE.md`); non-English text in `docs/` | `scripts/check.sh`, CI |
+| `node scripts/check-docs.mjs` | Local paths, the current OS username, emails, private IPs, credential values, merge-conflict markers and pasted `git log` fragments in every Markdown, skill, tape and example file (plus `docs/handoff.md` and `CLAUDE.md`); non-English text in `docs/` and the skill files | `scripts/check.sh`, CI |
 | gitleaks with `.gitleaks.toml` | Built-in secret rules, plus `remix_userkey` values and paths into a real home directory, in every file type | `scripts/check.sh` (staged), `gitleaks.yml` (pushes, PRs, weekly full history) |
 | GitHub secret scanning and push protection | Provider tokens, server side | Repository settings |
 | Review | Names in prose, screenshots, GIF and PNG content | You, before every commit |
@@ -32,9 +32,10 @@ through. Fix the file.
 
 ### Rules
 
-- **English only in `docs/`.** Research notes included. The only Chinese
-  documents are `README.zh.md`, the generated `site/zh/` and the `repo-readme`
-  skill templates. Quoting non-English strings as test data needs an entry in
+- **English only in `docs/` and the skill files.** Research notes included.
+  The only Chinese documents are `README.zh.md`, the generated `site/zh/` and
+  the `repo-readme` skill references (they template the Chinese README).
+  Quoting non-English strings as test data needs an entry in
   `cjkAllowed` in `scripts/check-docs.mjs` with the reason.
 - **No absolute local paths.** Never write a path from your machine: no drive
   letters (`<drive>:\...`), no `/Users/<name>` or `/home/<name>`, no Git Bash or

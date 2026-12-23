@@ -42,6 +42,9 @@ func (c *Client) fetchBookEAPIContext(ctx context.Context, ref string) (Book, er
 		if result.Error == "" {
 			result.Error = "book request was rejected"
 		}
+		if isDailyLimitMessage(result.Error) {
+			return Book{}, fmt.Errorf("%w: %s", ErrDailyLimit, result.Error)
+		}
 		return Book{}, fmt.Errorf("zlibrary: EAPI book failed: %s", result.Error)
 	}
 	if eapiString(result.Book.ID) == "" {
@@ -90,6 +93,9 @@ func (c *Client) resolveEAPIFileURL(ctx context.Context, rawURL string) (string,
 		if result.Error == "" {
 			result.Error = "file request was rejected"
 		}
+		if isDailyLimitMessage(result.Error) {
+			return "", fmt.Errorf("%w: %s", ErrDailyLimit, result.Error)
+		}
 		return "", fmt.Errorf("zlibrary: EAPI file request failed: %s", result.Error)
 	}
 	resolved := result.File.DownloadLink
@@ -103,7 +109,14 @@ func (c *Client) resolveEAPIFileURL(ctx context.Context, rawURL string) (string,
 		resolved = result.Link
 	}
 	if resolved == "" {
-		return "", fmt.Errorf("%w: EAPI returned no file link", ErrDownloadFailed)
+		return "", fmt.Errorf("%w: %w", ErrDownloadFailed, ErrNoFileLink)
 	}
 	return absolutizeURL(c.domain, resolved), nil
+}
+
+// isDailyLimitMessage reports whether an EAPI server error string is the
+// daily-download-quota rejection. Z-Library sends "Daily download limit
+// reached"; match on the lowercased phrase so wording tweaks stay classified.
+func isDailyLimitMessage(msg string) bool {
+	return strings.Contains(strings.ToLower(msg), "daily download limit")
 }

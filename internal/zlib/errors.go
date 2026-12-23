@@ -33,6 +33,21 @@ var (
 	// ErrMirrorUnverified is returned when a domain offered as a user mirror
 	// does not itself answer as the Z-Library EAPI.
 	ErrMirrorUnverified = errors.New("zlibrary: mirror did not answer as Z-Library")
+	// ErrDailyLimit is returned when the account's daily download quota is
+	// exhausted. The CLI uses it to rotate to another configured account.
+	ErrDailyLimit = errors.New("zlibrary: daily download limit reached")
+	// ErrNoDownloadURL is returned when a book page offers no download link.
+	// On the HTML site an exhausted daily quota often presents exactly this
+	// way: the download button is replaced by an "unavailable" marker, so the
+	// CLI treats this error as a rotation candidate pending quota
+	// confirmation.
+	ErrNoDownloadURL = errors.New("zlibrary: no download URL available for this book")
+	// ErrNoFileLink is returned when an EAPI file response claims success but
+	// carries no download link. Measured live, this is how the server presents
+	// an exhausted daily quota as often as the explicit limit message
+	// (success=1, no link, no error), so the CLI treats it as a rotation
+	// candidate pending quota confirmation.
+	ErrNoFileLink = errors.New("EAPI returned no file link")
 )
 
 // BotProtectionError describes an anti-bot response returned by the upstream.
@@ -72,3 +87,19 @@ func (e *SearchGatewayError) Error() string {
 }
 
 func (e *SearchGatewayError) Unwrap() error { return e.Last }
+
+// DownloadHTTPError describes a file download rejected with a non-success
+// HTTP status. It unwraps to ErrDownloadFailed so callers can classify it
+// with errors.Is, and carries the status so rotation can gate its quota
+// confirmation on 403 instead of re-checking on every transient 5xx.
+type DownloadHTTPError struct {
+	StatusCode int
+}
+
+func (e *DownloadHTTPError) Error() string {
+	return fmt.Sprintf("%s: HTTP %d", ErrDownloadFailed, e.StatusCode)
+}
+
+func (e *DownloadHTTPError) Unwrap() error {
+	return ErrDownloadFailed
+}

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/heartleo/zlib/internal/config"
 	"github.com/heartleo/zlib/internal/zlib"
 )
 
@@ -126,41 +125,36 @@ func cookieDomainMatches(targetHost, cookieDomain string, includeSubdomains bool
 	return includeSubdomains && strings.HasSuffix(targetHost, "."+cookieDomain)
 }
 
-func importCookieSession(cookieFile, domain string, now time.Time, modes ...string) (int, error) {
+// parseCookieSession loads a Netscape cookie file, validates its domain and
+// authentication cookies, and returns them together with the normalized
+// domain. It does not touch session.json; persistence belongs to the caller.
+func parseCookieSession(cookieFile, domain string, now time.Time) (map[string]string, string, error) {
 	path, err := expandTilde(cookieFile)
 	if err != nil {
-		return 0, err
+		return nil, "", err
 	}
 	if strings.TrimSpace(domain) == "" {
-		return 0, fmt.Errorf("cookie domain is not configured")
+		return nil, "", fmt.Errorf("cookie domain is not configured")
 	}
 	domain, err = zlib.ParseAllowedDomain(domain)
 	if err != nil {
-		return 0, err
+		return nil, "", err
 	}
 
 	cookies, err := loadNetscapeCookies(path, domain, now)
 	if err != nil {
-		return 0, err
+		return nil, "", err
 	}
 	if len(cookies) == 0 {
-		return 0, fmt.Errorf("no unexpired root cookies match %s", domain)
+		return nil, "", fmt.Errorf("no unexpired root cookies match %s", domain)
 	}
 	// A file can match the domain and still carry nothing that authenticates.
 	// Rejecting it here beats saving a useless session and failing every later
 	// command with an opaque "session expired".
 	for _, name := range []string{"remix_userid", "remix_userkey"} {
 		if strings.TrimSpace(cookies[name]) == "" {
-			return 0, fmt.Errorf("cookie file has no %s cookie for %s; export it while logged in", name, domain)
+			return nil, "", fmt.Errorf("cookie file has no %s cookie for %s; export it while logged in", name, domain)
 		}
 	}
-
-	mode := ""
-	if len(modes) > 0 {
-		mode = modes[0]
-	}
-	if err := config.SaveSession(config.Session{Cookies: cookies, Domain: domain, Mode: mode}); err != nil {
-		return 0, fmt.Errorf("save imported session: %w", err)
-	}
-	return len(cookies), nil
+	return cookies, domain, nil
 }

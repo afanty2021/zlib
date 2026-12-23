@@ -50,9 +50,11 @@ func newBookFeedCommand(name, description, summary string, load func(*zlib.Clien
 					return err
 				}
 				deliver := deliveryFlags(cmd)
-				download := newDownloadModel(selected.selectedID, dir, c)
-				download.autoKindle = selected.kindleShortcut
-				return runDownload(download, deliver, cmd)
+				return runDownloadWithRotation(func(c *zlib.Client) downloadModel {
+					model := newDownloadModel(selected.selectedID, dir, c)
+					model.autoKindle = selected.kindleShortcut
+					return model
+				}, dir, deliver, selected.kindleShortcut, cmd)
 			}
 
 			books, err := fetch()

@@ -28,6 +28,7 @@ English | [简体中文](README.zh.md)
 
 🔍 **Search books and articles** — find books and papers; filter results by year, language, and format\
 📚 **Browse** — view favorites, recommendations, popular books, and download history\
+📚 **Series & similar books** — list a book's series volumes or same-topic recommendations\
 📥 **Download** — view book details and choose a download directory\
 🖥️ **Web UI** — search, browse, download, and send books to Kindle or WeRead from your [browser](docs/web.md)\
 🐳 **Docker** — run the web UI and OPDS catalog with [Docker Compose](docs/web.md#start-with-docker)\
@@ -192,14 +193,17 @@ zlib search "dune" --ext epub --json --count 10
 zlib search --type article "10.1021/jp952903y"
 ```
 
-| Task                             | Command                        |
-| -------------------------------- | ------------------------------ |
-| Browse favorites                 | `zlib favorites`               |
-| Browse recommendations           | `zlib recommended`             |
-| Browse popular books             | `zlib most-popular`            |
-| Browse download history          | `zlib history`                 |
-| Check account and quota          | `zlib profile`                 |
-| Send to [Kindle](docs/kindle.md) | `zlib kindle send ./book.epub` |
+| Task                                | Command                                     |
+| ----------------------------------- | ------------------------------------------- |
+| Browse favorites                    | `zlib favorites`                            |
+| Browse recommendations              | `zlib recommended`                          |
+| Browse popular books                | `zlib most-popular`                         |
+| Browse download history             | `zlib history`                              |
+| Check account and quota             | `zlib profile`                              |
+| Rotate accounts on quota exhaustion | `zlib accounts add`, `zlib accounts switch` |
+| Similar books                       | `zlib similar "id:hash"`                    |
+| Same-series volumes                 | `zlib series "id:hash"`                     |
+| Send to [Kindle](docs/kindle.md)    | `zlib kindle send ./book.epub`              |
 | Send to [WeRead](docs/weread.md) | `zlib weread import ./book.epub` |
 | Show a file's [metadata](docs/metadata.md) | `zlib meta book.epub` |
 | Look up a file's metadata | `zlib meta book.epub --fetch` |
@@ -266,6 +270,92 @@ grok mcp add zlib -- zlib mcp
 
 Add `--read-only` after `mcp` to hide download, history deletion, Kindle
 delivery, WeRead import and metadata editing. See [MCP server](docs/mcp.md) for other clients, flags, and tools.
+
+## Multi-account rotation
+
+Each Z-Library account gets its own daily download quota. Configure several
+and `download` (and the other CLI download paths — search Enter, `history
+--download`, favorites and the book feeds) rotates automatically: when the
+server rejects a download with the daily-limit error, the CLI marks that
+account exhausted and retries with
+the next account that may still have quota. The rotation order is the active
+account first, then the rest. An account is tried at most once per pass; when
+every account looks spent, the CLI re-checks the quotas with the server once
+and makes a second pass if any quota came back (this is also how the reset
+after midnight is noticed).
+
+Accounts live in `~/.config/zlib/accounts.json`; the active one is mirrored
+into `session.json`, so single-account setups behave exactly as before.
+
+```bash
+zlib accounts add main --user-id 123 --user-key abc --domain https://zlib.bz
+zlib accounts add alt                    # interactive login flow, same flags as `zlib login`
+zlib accounts import backup              # file the current session.json login under a name
+zlib accounts list                       # table with each account's cached quota
+zlib accounts switch backup              # manual switch
+zlib accounts remove backup              # remove one account
+zlib accounts clear                      # remove all (the active login stays)
+```
+
+`--user-id`/`--user-key` record the `remix_userid`/`remix_userkey` pair
+directly — the same credentials the Z-Library desktop app keeps in its
+`config.json` — without any network request.
+
+Quota bookkeeping costs no extra API calls: each successful download steps
+the cached remaining down, the daily-limit error zeroes it, and when every
+account looks exhausted the CLI re-checks with the server once (this is also
+how it notices the quota reset after midnight). `zlib profile` refreshes the
+active account's cache. When all accounts are truly out of quota the download
+fails with an error listing each account's remaining count.
+
+Notes:
+
+- On the HTML site an exhausted quota often shows up as the book page offering
+  no download button, or the file request answering 403; both are confirmed
+  against the quota page before rotating, so unrelated failures keep their
+  original error.
+- `zlib login` updates the stored credentials of the active account when one
+  is configured — re-login after session expiry with the usual command.
+- Removing the last remaining account also drops session.json (a full logout);
+  `accounts clear` keeps the active login.
+- The interactive TUI and the MCP server download with the active account
+  only; rotation covers the CLI commands above.
+- A set `ZLIB_DOMAIN` still overrides every account's own domain.
+
+## Series and similar books
+
+`zlib similar` shows Z-Library's own recommendations for books related to a
+book; `zlib series` lists every indexed book in the same series as the given
+book — including the queried book itself — ordered for shelf reading (volume,
+then year, then title). Both take the same book reference as `download`
+(`id:hash`) and print a table whose ID column feeds straight into
+`zlib download`.
+
+```bash
+zlib similar 13955378:a49630            # server recommendations, static table
+zlib series 24199554:c524c9             # all volumes of the series
+zlib series 24199554:c524c9 --json      # {"series": "...", "books": [...]}
+```
+
+Recommendations carry only title and author — no year, format, or size.
+Series metadata is filled in by uploaders, so it is missing on many books;
+when it is, `series` says so and `similar` is the better next step. Search
+results include `series` and `volume` fields on every hit, so the same data
+is available for any book you already have.
+
+## Domains
+
+Z-Library mirrors change often; `zlib doctor` probes the well-known ones and
+`ZLIB_DOMAIN` pins whichever it reports usable. A mirror the CLI does not know
+— for example a personal domain the desktop app issued to you — can be added
+per host after an EAPI check:
+
+```sh
+zlib mirrors add librella.fi
+```
+
+See [Your own mirrors](docs/configuration.md#your-own-mirrors) for the trust
+model and the TUI equivalent.
 
 ## Documentation
 

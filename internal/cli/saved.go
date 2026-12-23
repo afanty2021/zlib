@@ -4,6 +4,8 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/spf13/cobra"
+
+	"github.com/heartleo/zlib/internal/zlib"
 )
 
 var favoritesCmd = newSavedBooksCommand("favorites")
@@ -45,9 +47,11 @@ func runSavedBooks(cmd *cobra.Command, args []string) error {
 			return err
 		}
 		deliver := deliveryFlags(cmd)
-		model := newDownloadModel(selected.selectedID, dir, c)
-		model.autoKindle = selected.kindleShortcut
-		return runDownload(model, deliver, cmd)
+		return runDownloadWithRotation(func(c *zlib.Client) downloadModel {
+			model := newDownloadModel(selected.selectedID, dir, c)
+			model.autoKindle = selected.kindleShortcut
+			return model
+		}, dir, deliver, selected.kindleShortcut, cmd)
 	}
 
 	page, _ := cmd.Flags().GetInt("page")

@@ -28,6 +28,7 @@ Z-Library 命令行工具，你和 AI Agent 都能用。
 
 🔍 **搜索图书和论文** — 搜索书籍和论文，按年份、语言和格式筛选结果\
 📚 **浏览** — 查看收藏、推荐、热门图书和下载历史\
+📚 **系列与相关书** — 列出同系列册数或同主题推荐\
 📥 **下载** — 查看书籍详情，选择下载目录\
 🖥️ **Web UI** — 在[浏览器](docs/web.md)中搜索、浏览、下载图书，并发送到 Kindle 或微信读书\
 🐳 **Docker** — 用 [Docker Compose](docs/web.md#start-with-docker) 部署 Web UI 和 OPDS 书库\
@@ -175,14 +176,17 @@ zlib search "dune" --ext epub --json --count 10
 zlib search --type article "10.1021/jp952903y"
 ```
 
-| 操作                            | 命令                           |
-| ------------------------------- | ------------------------------ |
-| 浏览收藏                        | `zlib favorites`               |
-| 浏览推荐                        | `zlib recommended`             |
-| 浏览热门图书                    | `zlib most-popular`            |
-| 浏览下载历史                    | `zlib history`                 |
-| 查看账号与配额                  | `zlib profile`                 |
-| 发送到 [Kindle](docs/kindle.md) | `zlib kindle send ./book.epub` |
+| 操作                            | 命令                                        |
+| ------------------------------- | ------------------------------------------- |
+| 浏览收藏                        | `zlib favorites`                            |
+| 浏览推荐                        | `zlib recommended`                          |
+| 浏览热门图书                    | `zlib most-popular`                         |
+| 浏览下载历史                    | `zlib history`                              |
+| 查看账号与配额                  | `zlib profile`                              |
+| 配额用尽时轮转账号              | `zlib accounts add`、`zlib accounts switch` |
+| 相关书推荐                      | `zlib similar "id:hash"`                    |
+| 同系列册数                      | `zlib series "id:hash"`                     |
+| 发送到 [Kindle](docs/kindle.md) | `zlib kindle send ./book.epub`              |
 | 导入[微信读书](docs/weread.md)  | `zlib weread import ./book.epub` |
 | 查看文件的[元数据](docs/metadata.md) | `zlib meta book.epub` |
 | 查询文件的元数据 | `zlib meta book.epub --fetch` |
@@ -244,6 +248,79 @@ grok mcp add zlib -- zlib mcp
 ```
 
 在 `mcp` 后加上 `--read-only` 可禁用下载、删除历史、发送到 Kindle、导入微信读书和修改元数据。其他客户端、参数和工具列表见 [MCP 服务](docs/mcp.md)。
+
+## 多账号轮转
+
+每个 Z-Library 账号有独立的每日下载配额。配置多个账号后，`download`
+（以及 CLI 的其他下载路径——搜索回车下载、`history --download`、收藏和
+推荐/热门榜单）会自动轮转：服务器返回每日限额错误时，CLI 把该账号标记为
+用尽，换下一个还有额度的账号重试。轮转顺序是当前账号优先，其余按存储顺
+序；每一轮每个账号最多尝试一次。所有账号看起来都用尽时，CLI 会向服务器
+重查一次配额，查到有余额就再来一轮（跨天配额重置也是这样发现的）。
+
+账号保存在 `~/.config/zlib/accounts.json`，当前账号镜像到 `session.json`，
+因此单账号场景的行为与从前完全一致。
+
+```bash
+zlib accounts add main --user-id 123 --user-key abc --domain https://zlib.bz
+zlib accounts add alt                    # 交互式登录，参数与 `zlib login` 相同
+zlib accounts import backup              # 把当前 session.json 的登录收纳为账号
+zlib accounts list                       # 表格，含各账号的缓存配额
+zlib accounts switch backup              # 手动切换
+zlib accounts remove backup              # 删除一个账号
+zlib accounts clear                      # 删除全部（当前登录保留）
+```
+
+`--user-id`/`--user-key` 直接录入 `remix_userid`/`remix_userkey` 凭证对——
+与 Z-Library 桌面端 App 存在其 `config.json` 里的完全相同——不需要发起
+任何网络请求。
+
+配额记账不产生额外 API 调用：下载成功把缓存剩余数减一，限额错误置零；
+所有账号看起来都用尽时，CLI 会向服务器重查一次（跨天配额重置也靠这个
+发现）。`zlib profile` 会顺带刷新当前账号的缓存。所有账号真正用尽时，
+下载报错并列出各账号的剩余数量。
+
+注意：
+
+- HTML 站点上配额用尽常表现为书页没有下载按钮、或文件请求返回 403；
+  这两种情形都会先向配额页确认再轮转，无关的失败保留原始错误。
+- 配置了账号时，`zlib login` 会同步更新当前账号的存量凭证——会话过期
+  后照常重新登录即可。
+- 删除最后一个账号会连 session.json 一起删除（等于完全登出）；
+  `accounts clear` 则保留当前登录。
+- 交互式 TUI 和 MCP 服务器只使用当前账号下载；轮转仅覆盖上述 CLI 命令。
+- 设置了 `ZLIB_DOMAIN` 时，它仍然覆盖所有账号自己的域名。
+
+## 系列与相关书
+
+`zlib similar` 展示 Z-Library 服务端与某本书相关的推荐；`zlib series`
+列出与指定图书同系列的全部已收录图书（含被查询的书本身），按上架顺序
+排序（先册数号，再年份，再书名）。两者都接受与 `download` 相同的书籍
+引用（`id:hash`），输出的表格 ID 列可直接喂给 `zlib download`。
+
+```bash
+zlib similar 13955378:a49630            # 服务端推荐，静态表格
+zlib series 24199554:c524c9             # 整个系列的册数
+zlib series 24199554:c524c9 --json      # {"series": "...", "books": [...]}
+```
+
+推荐结果只带书名和作者——没有年份、格式或大小。系列信息由上传者
+填写，很多书没有；此时 `series` 会明确提示，改用 `similar` 更合适。
+搜索结果的每一条都带 `series` 和 `volume` 字段，任何已有的书都能
+查到同样的数据。
+
+## 域名
+
+Z-Library 镜像变动频繁；`zlib doctor` 探测已知镜像，用 `ZLIB_DOMAIN` 固定
+它报告可用的那一个。CLI 不认识的镜像——比如桌面端 App 发给你的个人域名
+——可以先做 EAPI 验证、再按主机逐个添加：
+
+```sh
+zlib mirrors add librella.fi
+```
+
+信任模型与 TUI 等价操作见
+[Your own mirrors](docs/configuration.md#your-own-mirrors)。
 
 ## 文档
 

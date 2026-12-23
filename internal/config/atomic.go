@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -40,6 +41,18 @@ func writeFileAtomic(path string, data []byte) error {
 		return err
 	}
 	return retryFileLock(runtime.GOOS, func() error { return os.Rename(tmp.Name(), path) })
+}
+
+// saveJSONAtomic marshals v as indented JSON and writes it with
+// writeFileAtomic. The JSON stores (session, accounts, config) all persist
+// through this path: a crash mid-write can no longer destroy the only copy of
+// the credentials, and a concurrent reader never sees a truncated store.
+func saveJSONAtomic(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, data)
 }
 
 // fileLockAttempts and fileLockWait bound how long a Windows lock is waited out:

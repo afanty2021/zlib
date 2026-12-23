@@ -49,14 +49,18 @@ var historyCmd = &cobra.Command{
 				return err
 			}
 			if item.DownloadURL == "" {
-				return runDownload(newDownloadModel(historyCommandID(item), dir, c), deliver, cmd)
+				return runDownloadWithRotation(func(c *zlib.Client) downloadModel {
+					return newDownloadModel(historyCommandID(item), dir, c)
+				}, dir, deliver, false, cmd)
 			}
 
 			bookName := item.Name
 			if bookName == "" {
 				bookName = downloadID
 			}
-			return runDownload(historyDirectDownload(item, bookName, dir, c), deliver, cmd)
+			return runDownloadWithRotation(func(c *zlib.Client) downloadModel {
+				return historyDirectDownload(item, bookName, dir, c)
+			}, dir, deliver, false, cmd)
 		}
 
 		// No flags: interactive mode (--json always forces the static path)
@@ -74,17 +78,21 @@ var historyCmd = &cobra.Command{
 			}
 			item := hm.selected
 			if item.DownloadURL == "" {
-				model := newDownloadModel(historyCommandID(*item), dir, c)
-				model.autoKindle = hm.kindleShortcut
-				return runDownload(model, deliver, cmd)
+				return runDownloadWithRotation(func(c *zlib.Client) downloadModel {
+					model := newDownloadModel(historyCommandID(*item), dir, c)
+					model.autoKindle = hm.kindleShortcut
+					return model
+				}, dir, deliver, hm.kindleShortcut, cmd)
 			}
 			bookName := item.Name
 			if bookName == "" {
 				bookName = bookIDFromURL(item.URL)
 			}
-			model := historyDirectDownload(*item, bookName, dir, c)
-			model.autoKindle = hm.kindleShortcut
-			return runDownload(model, deliver, cmd)
+			return runDownloadWithRotation(func(c *zlib.Client) downloadModel {
+				model := historyDirectDownload(*item, bookName, dir, c)
+				model.autoKindle = hm.kindleShortcut
+				return model
+			}, dir, deliver, hm.kindleShortcut, cmd)
 		}
 
 		result, err := loadHistoryPage(cmd.Context(), c, page, formatFilter)
