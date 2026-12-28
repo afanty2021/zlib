@@ -55,11 +55,24 @@ is connected but the port is still dead, the proxy app itself is down — then
 bypass it for the round:
 `ZLIB_PROXY="" zlib doctor --json` probes direct; a healthy domain
 found that way serves the round via `ZLIB_PROXY="" ZLIB_DOMAIN=<domain> zlib ...`
-(built-in domains only — the saved session carries over, no re-login). Note a
+(built-in domains only — the saved session carries over, no re-login). Give the
+tunnel restart ONE attempt plus a short wait: if `scutil --nc list` still shows
+it Disconnected, stop restarting the tunnel and use the direct-connection bypass
+above — the bypass needs no proxy process at all, so more tunnel retries only
+burn time. Note a
 domain's HTML homepage returning 503 or a challenge page does not mean the
 domain is dead: `doctor` probes the `/eapi/` endpoint, which can be 200 while
 the web front is blocked — trust the `doctor` verdict over a manual homepage
 curl.
+
+**The inverse also holds: a prior HTTP-level error outranks a later empty
+`doctor`.** When an earlier command got an HTTP status back from the server
+(the error message quotes the endpoint URL, e.g. `Service Unavailable` on
+`/eapi/book/search`), the route through the configured proxy/domain is proven
+working. If `doctor` then returns `[]` on proxy and direct alike while the
+proxy port still answers, treat it as a transient flap of the probes, not an
+outage: wait ~30 s and retry the actual command — skip the tunnel restart and
+bypass surgery unless the retry itself fails to reach HTTP level.
 
 **Anchored domain 503s while other built-ins are healthy (2026-12-04 verified):**
 if the saved domain returns `Service Unavailable` on `/eapi/book/` while `zlib
@@ -69,6 +82,17 @@ override, e.g. `ZLIB_DOMAIN=https://z-library.qa zlib download ...` — the save
 session works across built-in domains, so no re-login is needed. If the alternate
 domain rejects the session, stop and fall back to the login flow below instead of
 trying more domains.
+
+**Same-endpoint 503 on every built-in domain while `doctor` is healthy:** when
+`Service Unavailable` follows one endpoint (`/eapi/book/<id>`,
+`/eapi/user/profile`) across every `ZLIB_DOMAIN` override, the fault lives
+server-side in that endpoint, not in any domain — further domain-hopping is
+noise, so scope it by probing a second endpoint (profile down too = EAPI-wide
+wave; profile fine = that book's record alone) and retry after a delay.
+A fetch that ends in 503 consumes no quota. Note the asymmetry behind this
+shape: `doctor` probes `/eapi/info/domains`, so it can list every domain
+healthy while other EAPI endpoints are down — a healthy `doctor` certifies
+domain reachability, not the whole API.
 
 A domain outside the built-in list (a self-hosted or personal mirror) must be
 trusted first, because zlib sends the login to it. Never run

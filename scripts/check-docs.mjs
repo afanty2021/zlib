@@ -26,12 +26,17 @@ const skipped = /^site\/zh\//;
 // zh site as line-breaking test data. zlib/SKILL.md quotes Chinese terms as
 // test data for its identification rules: CIP copyright-page fields
 // (author/translator/ISBN/year), the Apabi platform watermark, and the
-// author pair from a cover misread that pins edition attribution.
+// author pair from a cover misread that pins edition attribution. zlib's
+// edition-identity reference quotes the same data classes: the misread
+// author/title pair, the CIP field names, the DuXiu platform name, a
+// translator-character confusion pair, and the Chinese `title author ISBN`
+// web-search template.
 const englishOnly = [/^docs\//, /^\.agents\/skills\//, /^plugins\/[^/]+\/skills\//];
 const cjkAllowed = [
   /^docs\/site\.md$/,
   /^\.agents\/skills\/repo-readme\/references\//,
   /^(\.agents|plugins\/zlib)\/skills\/zlib\/SKILL\.md$/,
+  /^(\.agents|plugins\/zlib)\/skills\/zlib\/references\/edition-identity\.md$/,
 ];
 const cjk = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]/u;
 

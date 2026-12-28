@@ -1,6 +1,6 @@
 ---
 name: zlib
-description: Search and download Z-Library books and articles by keyword or DOI, browse saved books and recommendations, check download history and quota, import files into WeRead, and diagnose connectivity with the zlib CLI. A photo or screenshot of a book is a search request: identify the book from the image and search here instead of the web. Use the metadata skill for local e-book metadata and the kindle skill for Kindle delivery.
+description: "Find and download Z-Library books; book photos/covers are search requests: identify the book from the image and search here instead of describing it or the web. Keyword or DOI search, saved books, recommendations, history and quota, WeRead import, connectivity diagnosis via the zlib CLI. For local e-book metadata use the metadata skill; for Kindle delivery use the kindle skill."
 license: MIT
 ---
 
@@ -28,7 +28,11 @@ the non-interactive forms below.
    Skip this check for `doctor --json` and standalone WeRead operations.
 3. If authentication or connectivity fails, read [connection recovery](references/connection.md).
    Continue when the required command succeeds; a healthy domain alone does not
-   establish a valid login.
+   establish a valid login. A failing `profile` does not gate the actual
+   request: the profile endpoint can 503 on a domain whose search and download
+   endpoints answer fine — proceed with the task (per-invocation domain
+   override if needed, see connection.md) and read quota from `profile` after
+   the downloads succeed, instead of reporting the session as blocked.
 
 ## A book image is a search request
 
@@ -52,40 +56,38 @@ identify the book via web search:
    query when every title form comes back empty.
    Still nothing → say so plainly; only then may you fall back to a web
    search to check whether the book exists at all.
-4. Web search is for what the user explicitly asks later (reviews, ratings)
+   A title-only Chinese search that returns books sharing the SAME main title
+   is still not a hit: common-word titles collide (同名异书), so anchor on
+   subtitle/translator/publisher before treating any result as the target.
+   When every variant misses a recent Chinese edition, the ISBN fallback may
+   be impossible — brand-new titles are absent from public catalogues (the
+   douban API can omit the ISBN field entirely), so an ISBN query cannot run:
+   report "not found under N query variants" instead of asserting zero hits
+   from a check you never executed.
+4. Before concluding a miss, check the user's wanted-book registry
+   (`~/Z-Library/wanted.tsv`, the zlib-book-backfill workflow): grep it by
+   title keyword + author surname as soon as a search returns only 同名异书 —
+   the title may already be tracked from an earlier cover photo. An existing
+   `wanting` row means the book was already verified absent: never register
+   it twice; run only the variant shapes its 补搜词 list still lacks (the
+   web-verified ISBN, the other-language title), then patch the fresh
+   findings into that row with the patch tool — edition anchors
+   (publisher/ISBN/pages), corrected cover misreads, new 异书 hits as
+   protection items. A duplicate row makes the daily backfill chase the same
+   missing book twice.
+5. Web search is for what the user explicitly asks later (reviews, ratings)
    — never for identifying the cover or finding where to download.
 
-**Pinning the edition:** a low-resolution cover photo does not reliably show
-edition or author credits — vision reads hallucinate plausible names (a 2015
-first edition was misread as carrying the 2020 second edition's authors). If
-the edition matters, download the candidate copies' `cover` images from the
-search results (fetch each `cover` URL with curl using the configured
-`ZLIB_PROXY` value from `~/.config/zlib/.env` as `-x`; confirm each file is
-a real JPEG with `file` — an error page downloads fine and reads as HTML)
-and compare them against the user's photo (cover photograph +
-printed authors) before claiming which edition it is; report the matched
-copy's edition, not the photo's supposed one. When a copy's listing
-metadata names a different author than its own cover prints (uploaders
-stamp the series author on every volume), the author printed on the copy's
-cover wins for attribution — note the metadata error in the report
-instead of dropping the copy. When a copy's thumbnail
-disagrees with the photo on a design detail, zoom before judging: re-read
-both images with a vision region crop over the disputed area (series-name
-box, decorative strip). Thumbnail-level reads misreport colors and garble
-small decorative text, and a false mismatch wrongly excludes the right copy;
-matching fragments in the same order confirm same cover design. When the
-site has no copies to compare against (brand-new titles), verify the small-text author/subtitle read
-against publisher catalogue or e-commerce listings before registering — two
-independent vision reads of one low-res cover both misread the author and
-subtitle of a Nov-2026 CITIC title ("郭华/逻辑" for the real 朱宁/周期). Treat the
-message's auto-description as just another vision read — a publisher name it
-took off a spine was flat wrong, overridden by two independent web sources
-(publisher catalogue + e-commerce listing) agreeing on title, author and ISBN.
-When the vision tool itself is quota-blocked, don't stall: run local OCR
-(`tesseract -l chi_sim+eng` on an upscaled copy) to pull enough title text for
-the search, and settle publisher/ISBN from web catalogues, never from the cover.
-Server-side capacity errors (e.g. 507 memory) usually clear on a plain retry —
-retry once before falling back to OCR. For PDFs already on disk, settle the edition from the file itself: `pdftotext -f 1 -l 14` for the copyright year, and `zlib meta`, whose `title` often carries an edition marker ("Grammar Explorer 3, 1e" = first edition). For Chinese translated editions, settle translator/author-credit disputes from the downloaded copy's 版权页 CIP block (作者/译者/ISBN/出版年), not by re-reading the cover: similar-shaped characters (鼐/鼎-class pairs) get misread differently on every vision pass of the same image, so repeated cover reads never converge — the CIP block inside the actual file outranks all cover reads and confirms the ISBN in one step. Empty `pdftotext` output on every page means an image-based file (scan or photo-to-PDF conversion — `pdffonts` lists no embedded fonts): verify identity by rendering pages (`pdftoppm -png -r 50`) and vision-reading the cover plus one interior page (title, translator credit, publisher, running head), and flag at delivery that the copy has no text layer — no search/copy — offering OCR conversion if a digital version is needed. Editor credits in author metadata ("Jenkins, Rob, editor") appear on first-edition records too and do not indicate a new edition.
+**Pinning the edition:** never claim an edition or author credit from a
+low-resolution cover photo — vision reads hallucinate plausible names; when
+the edition matters, fetch the candidates' `cover` images and compare them
+against the photo (the matched copy's cover wins — but a listing thumbnail
+showing a different edition than the photo does not disqualify a copy whose
+metadata and file-derived TOC match the target), and settle identity or
+translator disputes from the file's own copyright page or the douban
+catalogue. Full depth — cover-fetch commands, thumbnail-zoom rule, CIP-block
+precedence, douban mobile API recipe:
+[references/edition-identity.md](references/edition-identity.md).
 
 ## Choose the command
 
@@ -130,6 +132,15 @@ nonzero exit status as failure and retain the error message. An empty result is
 still JSON: an empty `items` array for history, an empty `books` array or `[]` for
 book lists. Any non-JSON output is an unexpected response, not an empty result.
 
+In a single shell script that runs several queries or downloads serially, do
+not put `set -e` around `VAR=$(zlib ...)` assignments: one command's transient
+nonzero exit (throttle, 503) aborts the whole script before the remaining
+planned commands run, silently converting a partial batch into "unknown"
+results. Capture each command's output and exit status separately and keep
+going; when a failure prints nothing on stdout, rerun it with stderr visible
+before classifying — rc=1 is not in any documented exit-code table, and only
+stderr names the endpoint or reason.
+
 Catalog searches retry HTTP 502, 503 and 504 up to twice. If the gateway
 error persists, report the failed query separately from searches with no
 matches. Retry only that query later, with the same page and filters. Keep
@@ -173,12 +184,23 @@ works well) — and download only what the user picks; leave quota untouched whi
 the question is unanswered. If the clarify card times out, suspend: report that
 the card stands with quota untouched and execute when the user confirms by
 option number in chat — do not re-ask immediately and do not auto-execute the
-recommended default. Include the multi-format/dual-edition bundle as one of
+recommended default. Never list a same-title different-author book
+(同名异书) as an option on the card even when its copies are better rated or
+more numerous — the pictured author line is the anchor; mention it at most as
+a footnote, never as a substitute choice. Include the multi-format/dual-edition bundle as one of
 the choices: each file costs one quota, and the user often keeps both formats of
-one edition side by side.
+one edition side by side. When the pictured edition is a recent translation
+missing from the site but the original-language edition is in stock, put BOTH
+outcomes on one card: the original's format options, and whether to register
+the missing translation for the daily backfill. Registration stays a user
+choice on the card — never auto-register a translation the user may be happy
+to read in the original.
 
 **Check the local library before downloading.** `zlib download` never inspects
-the destination: a file with the same name is silently overwritten. Before
+the destination: a file with the same name is silently overwritten. On macOS's
+case-insensitive default filesystem, names differing only in letter case also
+collide (261227 实证: 下载 「around town」 原地覆盖已有 「Around Town」 件, 目录条目保留旧名) —
+same-title different-edition copies need distinct filenames before downloading. Before
 downloading, look for the book in the user's local library — search FILE NAMES
 by title and author in the destination folder and in any other folder the user
 keeps books in; if the user maintains a library inventory or catalog file, grep
@@ -241,11 +263,34 @@ that is non-empty but only repeats an uploader stamp (a name/handle overlaid on
 every page) means the pages are images — `pdffonts` confirms it when the only
 listed font is a non-embedded base/stamp font instead of the book's real embedded
 fonts. Never judge from pages 1–3 alone: first pages often carry only the stamp.
+Pick sample page numbers from `pdfinfo`'s `Pages` line — an out-of-range `-f N`
+returns empty text that mimics a blank or broken page, so a guessed page past
+the end invalidates the sample, not the file; and a bibliography page's
+word-per-line dump is normal typesetting, not broken text.
 Then render one interior page (`pdftoppm -png -r 60`) and vision-read it for
 sharpness, skew, cropped margins and watermark visibility before calling the
-delivery good. Report a scan copy as viewable/printable but not searchable (no
+delivery good. When a vision read reports a suspected missing figure (a
+lead-in like 「图示如下：」 followed by blank space), render the NEXT page before
+flagging incompleteness — re-typeset PDFs routinely break figures across page
+boundaries. Treat watermark-string grep hits as stamps only when they repeat
+across pages; single hits of ordinary words ('removed', 'bookmark') inside
+flowing prose are false positives, not watermarks. When a stamp does repeat,
+measure its spread (`pdftotext file.pdf - | grep -ci '<stamp>'` against the
+page count) and classify it: a text-layer footer promo ad on a re-typeset PDF
+is cosmetic — report it, don't disqualify the copy or spend quota
+re-downloading. When the same title was also delivered as EPUB, check the EPUB
+for the same stamp (extract with `unzip` and `grep -r` for the stamp string;
+the EPUB copy is often clean) and tell the user which format is the clean read. Report a scan copy as viewable/printable but not searchable (no
 text layer → no search/copy), note the watermark, and offer local OCR conversion
 rather than spending quota on another copy of the same scan. For Chinese platform e-book PDFs (方正阿帕比/Apabi watermark), the file is re-typeset, so the PDF page count can be roughly half the site's print page count with content complete — judge completeness by structure anchors (CIP/版权页, 简介/目录, one interior sample from each chapter or dialogue, a natural closing page), never by matching page counts; the watermark may be faint and confined to a few pages, so render the cover and a couple of interiors before claiming its presence or absence.
+
+**Acceptance-check downloaded EPUBs before reporting.** `file` must report
+EPUB and `unzip -t` must pass — an EPUB is a zip, and a truncated download
+still shows a plausible size. `zlib meta` must return the expected
+title/author/ISBN plus the embedded `zlib-id`. Verify completeness
+structurally, not by size: `unzip -p file.epub '*.ncx' | grep -o '<text>[^<]*</text>'`
+dumps the table of contents — match its chapter count and titles against the
+known TOC (for a translation, against the original's chapters).
 
 **Bulk same-series downloads (three or more books, each over 40 MB):** the
 agent shell caps foreground commands at 600 s, which five serial downloads
@@ -298,7 +343,7 @@ returns books, the ban is lifted and resume normal operations. If it returns
 Note that `profile` (login + quota) and `doctor` (domain health) continue to
 work during a ban — a working login ≠ working search.
 
-## Search service outage (search layer)
+## Service outage (EAPI layer: search, book fetch, profile)
 
 `Search service temporary unavailable` (and similar EAPI search errors) while
 `zlib doctor` reports every domain healthy is a server-side search outage —
@@ -320,6 +365,21 @@ explicit confirmation; true zero hits → verify ISBN/edition anchors with a
 web lookup first, then register with those anchors and notify; service still
 down → report undetermined, no registration. Tell the user the retry is
 scheduled and will report back here.
+
+The same outage shape also reaches non-search endpoints. `Service Unavailable`
+on `/eapi/book/<id>` (the download fetch step) or `/eapi/user/profile` across
+two or more built-in domains while `doctor` is healthy is a server-side EAPI
+fault, not a domain fault: stop after 2–3 domain overrides (an override can
+only fix a fault that follows a domain, not one that follows the endpoint),
+never log it as missing-book or no-stock, and leave quota untouched — a fetch
+that dies in 503 completes nothing, so nothing is consumed (verify from
+`profile` once it answers; report quota as unknown while `profile` is down).
+Probe `zlib profile --json` to scope it: profile 503ing too = EAPI-wide wave,
+retry on the same ~1h one-shot-job cadence as above; profile fine =
+record-level for that one book, retry within the hour. A decision card the
+user already answered stays valid across the outage: the scheduled retry job
+carries the confirmed pick (ids, formats) plus acceptance and delivery steps
+and executes it without re-asking.
 
 ## Local file metadata
 
