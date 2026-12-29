@@ -64,6 +64,15 @@ identify the book via web search:
    douban API can omit the ISBN field entirely), so an ISBN query cannot run:
    report "not found under N query variants" instead of asserting zero hits
    from a check you never executed.
+   Zero hits on a book the web check shows was JUST published? Look for an
+   author-sanctioned free full text before registering: authors of new
+   academic books often host a fully matching preprint on their own site,
+   and conference announcement pages quote the link (resolve shorteners with
+   `curl -sL -o /dev/null -w '%{url_effective}'` before downloading).
+   Delivering it costs no quota and serves the request now — still register
+   the published edition in wanted.tsv afterward, with the preprint's local
+   path and page count in the note, so the daily backfill hunts only the
+   final version.
 4. Before concluding a miss, check the user's wanted-book registry
    (`~/Z-Library/wanted.tsv`, the zlib-book-backfill workflow): grep it by
    title keyword + author surname as soon as a search returns only 同名异书 —
@@ -179,7 +188,10 @@ remain ambiguous. Reuse choices already made in the conversation.
 
 **Quota-consuming downloads need the user's explicit pick.** Even when one copy is
 clearly best, present a decision card before downloading — candidate table (format/
-size/quality/pages), the quota cost, recommended option first (a clarify question
+size/quality/pages), the quota cost (quote the LIVE `daily_remaining` from
+`zlib profile --json`, never the account's daily limit — the limit ignores
+downloads already spent today and overstates what a bundle can afford),
+recommended option first (a clarify question
 works well) — and download only what the user picks; leave quota untouched while
 the question is unanswered. If the clarify card times out, suspend: report that
 the card stands with quota untouched and execute when the user confirms by
@@ -194,7 +206,10 @@ missing from the site but the original-language edition is in stock, put BOTH
 outcomes on one card: the original's format options, and whether to register
 the missing translation for the daily backfill. Registration stays a user
 choice on the card — never auto-register a translation the user may be happy
-to read in the original.
+to read in the original. On WeCom a file over 20 MB cannot be attached in chat,
+so each option carries its delivery consequence on the card itself (big scans
+land in the local downloads folder for desktop reading; in-chat delivery means
+a ≤20 MB copy or a follow-up split) — never as a post-pick surprise.
 
 **Check the local library before downloading.** `zlib download` never inspects
 the destination: a file with the same name is silently overwritten. On macOS's
@@ -269,20 +284,37 @@ the end invalidates the sample, not the file; and a bibliography page's
 word-per-line dump is normal typesetting, not broken text.
 Then render one interior page (`pdftoppm -png -r 60`) and vision-read it for
 sharpness, skew, cropped margins and watermark visibility before calling the
-delivery good. When a vision read reports a suspected missing figure (a
+delivery good. Header numerals (page/chapter numbers) garble at 60 dpi — when a
+render's chapter or page number contradicts the TOC, re-render that header at
+higher dpi or region-crop it before declaring a mismatch; the TOC page-range
+agreement outranks a single low-dpi misread. When a vision read reports a suspected missing figure (a
 lead-in like 「图示如下：」 followed by blank space), render the NEXT page before
 flagging incompleteness — re-typeset PDFs routinely break figures across page
 boundaries. Treat watermark-string grep hits as stamps only when they repeat
 across pages; single hits of ordinary words ('removed', 'bookmark') inside
-flowing prose are false positives, not watermarks. When a stamp does repeat,
+flowing prose are false positives, not watermarks. Stamp strings are often
+obfuscated to dodge grep (an internal space inside the brand word), so when a
+page dump shows a stamp, strip whitespace from pdftotext output before
+counting occurrences — a plain grep of the visible string can return zero on
+a stamped file. When a stamp does repeat,
 measure its spread (`pdftotext file.pdf - | grep -ci '<stamp>'` against the
 page count) and classify it: a text-layer footer promo ad on a re-typeset PDF
 is cosmetic — report it, don't disqualify the copy or spend quota
 re-downloading. When the same title was also delivered as EPUB, check the EPUB
 for the same stamp (extract with `unzip` and `grep -r` for the stamp string;
-the EPUB copy is often clean) and tell the user which format is the clean read. Report a scan copy as viewable/printable but not searchable (no
+the EPUB copy is often clean) and tell the user which format is the clean read. Judge the text layer only with `pdftotext` on sampled pages: a chat-side
+document reader can reject a clean re-typeset PDF with a 'needs OCR' error
+because cover and figure-heavy pages yield little extracted text — that
+heuristic does not override a passing pdftotext sample. Report a scan copy as
+viewable/printable but not searchable (no
 text layer → no search/copy), note the watermark, and offer local OCR conversion
-rather than spending quota on another copy of the same scan. For Chinese platform e-book PDFs (方正阿帕比/Apabi watermark), the file is re-typeset, so the PDF page count can be roughly half the site's print page count with content complete — judge completeness by structure anchors (CIP/版权页, 简介/目录, one interior sample from each chapter or dialogue, a natural closing page), never by matching page counts; the watermark may be faint and confined to a few pages, so render the cover and a couple of interiors before claiming its presence or absence.
+rather than spending quota on another copy of the same scan. Poppler may emit
+one 'Unknown segment type in JBIG2 stream' warning per rendered page on
+DuXiu-sourced scans while every page still renders correctly — treat repeated
+warnings alone as noise, and disqualify only after a rendered page visibly
+fails (2026-12-29 实证: 第4集每页1条告警、抽检页完好). For Chinese platform e-book PDFs (方正阿帕比/Apabi watermark), the file is re-typeset, so the PDF page count can be roughly half the site's print page count with content complete — judge completeness by structure anchors (CIP/版权页, 简介/目录, one interior sample from each chapter or dialogue, a natural closing page), never by matching page counts; the watermark may be faint and confined to a few pages, so render the cover and a couple of interiors before claiming its presence or absence. On a scan with no text layer, skip per-chapter anchor sampling and use the TOC↔body mutual check instead: render the last 目录 page and the last book page — the TOC's final chapter and its start page must cover the body's closing page.
+
+**Anna's Archive / DuXiu collection PDFs** (`pdfinfo` Creator `DuXiu/SuperStar`) append generated metadata pages at the very end — a 'Document generated by Anna's Archive' note page plus a JSON stats block. Run the natural-closing check on the last BOOK page before that tail, not the literal final PDF page; read the stats as a completeness anchor (`book_page_count_found` = `book_page_count_max`, `pdf_generation_missing_pages: false`). Whole-document `pdftotext | wc -c` returning only formfeeds plus that note is the no-text-layer signature: lossless image scan, no per-page watermark — report as viewable/printable but not searchable.
 
 **Acceptance-check downloaded EPUBs before reporting.** `file` must report
 EPUB and `unzip -t` must pass — an EPUB is a zip, and a truncated download

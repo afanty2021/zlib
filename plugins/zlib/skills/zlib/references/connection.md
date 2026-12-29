@@ -50,7 +50,11 @@ local fix, not a Z-Library outage). Restore the proxy first when it is a system
 VPN tunnel: bring the tunnel up with the OS VPN controls (on macOS, `scutil --nc
 list` shows disconnected tunnels and `scutil --nc start <service>` raises one),
 wait ~15 s, confirm the port answers (`nc -z 127.0.0.1 <port>`) and rerun
-`zlib doctor --json`. That is full recovery with no user action. If the tunnel
+`zlib doctor --json`. That is full recovery with no user action. On this
+machine the local proxy port is served by the Shadowrocket VPN tunnel
+(`scutil --nc start Shadowrocket` opens port 1082); the V2BOX tunnel's
+`scutil --nc start` returns without raising the proxy, so try Shadowrocket
+first when more than one tunnel is listed. If the tunnel
 is connected but the port is still dead, the proxy app itself is down — then
 bypass it for the round:
 `ZLIB_PROXY="" zlib doctor --json` probes direct; a healthy domain
