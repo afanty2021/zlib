@@ -87,12 +87,13 @@ session works across built-in domains, so no re-login is needed. If the alternat
 domain rejects the session, stop and fall back to the login flow below instead of
 trying more domains.
 
-**Same-endpoint 503 on every built-in domain while `doctor` is healthy:** when
+**Same-endpoint 503 across domain overrides while `doctor` is healthy:** when
 `Service Unavailable` follows one endpoint (`/eapi/book/<id>`,
-`/eapi/user/profile`) across every `ZLIB_DOMAIN` override, the fault lives
-server-side in that endpoint, not in any domain — further domain-hopping is
-noise, so scope it by probing a second endpoint (profile down too = EAPI-wide
-wave; profile fine = that book's record alone) and retry after a delay.
+`/eapi/user/profile`) across two or three `ZLIB_DOMAIN` overrides, the fault
+lives server-side in that endpoint, not in any domain — more domain-hopping
+than that is noise, so scope it by probing a second endpoint (profile down
+too = EAPI-wide wave; profile fine = that book's record alone) and retry
+after a delay.
 A fetch that ends in 503 consumes no quota. Note the asymmetry behind this
 shape: `doctor` probes `/eapi/info/domains`, so it can list every domain
 healthy while other EAPI endpoints are down — a healthy `doctor` certifies

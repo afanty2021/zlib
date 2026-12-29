@@ -9,7 +9,7 @@
 // covers what secret scanners do not.
 // Rules: AGENTS.md#documentation-privacy. Runs from scripts/check.sh and CI.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,13 +24,15 @@ const skipped = /^site\/zh\//;
 // docs/ and every skill file must be English: repo-readme keeps Chinese
 // README templates in its references. site.md quotes Chinese strings from the
 // zh site as line-breaking test data. zlib/SKILL.md quotes Chinese terms as
-// test data for its identification rules: CIP copyright-page fields
-// (author/translator/ISBN/year), the Apabi platform watermark, and the
-// author pair from a cover misread that pins edition attribution. zlib's
-// edition-identity reference quotes the same data classes: the misread
-// author/title pair, the CIP field names, the DuXiu platform name, a
-// translator-character confusion pair, and the Chinese `title author ISBN`
-// web-search template.
+// working data for its search and acceptance rules: the same-title
+// different-book collision term and its different-book-hits variant, the
+// backfill re-search-query list term, the quoted figure lead-in a page dump
+// shows, the Apabi watermark platform name, and the copyright-page and
+// table-of-contents structure anchors. zlib's edition-identity reference
+// quotes the same data classes: the misread author/title pair, the CIP
+// copyright-page field names, two character confusion pairs, the DuXiu
+// platform and Baidu Baike catalogue names, and the Chinese `title author
+// ISBN` web-search template.
 const englishOnly = [/^docs\//, /^\.agents\/skills\//, /^plugins\/[^/]+\/skills\//];
 const cjkAllowed = [
   /^docs\/site\.md$/,
@@ -39,6 +41,36 @@ const cjkAllowed = [
   /^(\.agents|plugins\/zlib)\/skills\/zlib\/references\/edition-identity\.md$/,
 ];
 const cjk = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]/u;
+
+// The WeCom/Hermes skill-index router shows each skill description clipped to
+// its first 60 characters and routes on that alone; the clip lives in the
+// Hermes agent, not this repo (545f183). Three routing regressions on record:
+// the v0.0.9 rewrite (fixed by 545f183), the rebase-trial4 merge eaaa6d3
+// (fixed by 8ad53f8), and 8ad53f8 itself dropping the article trigger while
+// restoring covers. Keep every primary zlib trigger inside the window; when
+// the wording changes, re-front-load all of them in the same edit.
+export const skillIndexWindow = 60;
+const zlibSkillDescription = /^(\.agents|plugins\/zlib)\/skills\/zlib\/SKILL\.md$/;
+const routingTriggers = [
+  { label: 'books', re: /books?/i },
+  { label: 'articles/papers', re: /articles?|papers?/i },
+  { label: 'photos/covers', re: /photos?|covers?/i },
+];
+
+// Problems a description line would cause once the skill-index clips it to
+// the first 60 characters: an empty array when every routing trigger is
+// still inside the window, one entry per trigger that fell out. Descriptions
+// without quotes (the eaaa6d3 shape) are handled like quoted ones.
+export function routingTriggerProblems(name, line) {
+  if (!zlibSkillDescription.test(name)) return [];
+  const match = line.match(/^description:\s*(.*)$/);
+  if (!match) return [];
+  const text = match[1].replace(/^"|"$/g, '');
+  const window = text.slice(0, skillIndexWindow);
+  return routingTriggers
+    .filter((trigger) => !trigger.re.test(window))
+    .map((trigger) => `routing trigger (${trigger.label}) left the ${skillIndexWindow}-char skill-index window — front-load it in the description`);
+}
 
 // Placeholder home directories used by examples and the demo tapes.
 const placeholderUsers = new Set(['you', 'me', 'books', 'user', 'name', 'runner']);
@@ -101,45 +133,60 @@ const rules = [
   },
 ];
 
-const username = (() => {
+function isEntryPoint() {
   try {
-    return userInfo().username;
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
   } catch {
-    return '';
+    return false;
   }
-})();
-if (username.length >= 3 && !placeholderUsers.has(username.toLowerCase())) {
-  const pattern = new RegExp(`\\b${username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
-  rules.push({ name: 'local username', find: line => (pattern.test(line) ? [username] : []) });
 }
 
-// Tracked files plus untracked ones that are not ignored, i.e. everything a
-// commit could pick up.
-const listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
-  cwd: root,
-  encoding: 'utf8',
-}).split('\0');
-const files = [...new Set([...listed, ...localNotes])]
-  .filter(name => name && textExtensions.has(extname(name)) && !skipped.test(name))
-  .filter(name => existsSync(join(root, name)))
-  .sort();
-
-const problems = [];
-for (const name of files) {
-  readFileSync(join(root, name), 'utf8').split('\n').forEach((line, index) => {
-    const where = `${name}:${index + 1}`;
-    for (const rule of rules) {
-      for (const match of rule.find(line)) problems.push(`${where}: ${rule.name}: ${match}`);
+function main() {
+  const username = (() => {
+    try {
+      return userInfo().username;
+    } catch {
+      return '';
     }
-    if (englishOnly.some(pattern => pattern.test(name)) && !cjkAllowed.some(pattern => pattern.test(name)) && cjk.test(line)) {
-      problems.push(`${where}: non-English text`);
-    }
-  });
+  })();
+  if (username.length >= 3 && !placeholderUsers.has(username.toLowerCase())) {
+    const pattern = new RegExp(`\\b${username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+    rules.push({ name: 'local username', find: line => (pattern.test(line) ? [username] : []) });
+  }
+
+  // Tracked files plus untracked ones that are not ignored, i.e. everything a
+  // commit could pick up.
+  const listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
+    cwd: root,
+    encoding: 'utf8',
+  }).split('\0');
+  const files = [...new Set([...listed, ...localNotes])]
+    .filter(name => name && textExtensions.has(extname(name)) && !skipped.test(name))
+    .filter(name => existsSync(join(root, name)))
+    .sort();
+
+  const problems = [];
+  for (const name of files) {
+    readFileSync(join(root, name), 'utf8').split('\n').forEach((line, index) => {
+      const where = `${name}:${index + 1}`;
+      for (const rule of rules) {
+        for (const match of rule.find(line)) problems.push(`${where}: ${rule.name}: ${match}`);
+      }
+      if (englishOnly.some(pattern => pattern.test(name)) && !cjkAllowed.some(pattern => pattern.test(name)) && cjk.test(line)) {
+        problems.push(`${where}: non-English text`);
+      }
+      for (const problem of routingTriggerProblems(name, line)) {
+        problems.push(`${where}: ${problem}`);
+      }
+    });
+  }
+
+  if (problems.length) {
+    console.error(problems.join('\n'));
+    console.error(`\n${problems.length} problem(s). Docs must be English and use repository-relative paths or placeholders; see AGENTS.md#documentation-privacy.`);
+    process.exit(1);
+  }
+  console.log(`docs: ${files.length} files clean (English docs/ and skills, no local paths, usernames or credentials).`);
 }
 
-if (problems.length) {
-  console.error(problems.join('\n'));
-  console.error(`\n${problems.length} problem(s). Docs must be English and use repository-relative paths or placeholders; see AGENTS.md#documentation-privacy.`);
-  process.exit(1);
-}
-console.log(`docs: ${files.length} files clean (English docs/ and skills, no local paths, usernames or credentials).`);
+if (isEntryPoint()) main();

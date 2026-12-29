@@ -1,6 +1,6 @@
 ---
 name: zlib
-description: "Find and download Z-Library books; book photos/covers are search requests: identify the book from the image and search here instead of describing it or the web. Keyword or DOI search, saved books, recommendations, history and quota, WeRead import, connectivity diagnosis via the zlib CLI. For local e-book metadata use the metadata skill; for Kindle delivery use the kindle skill."
+description: "Download Z-Library books & articles; book photos/covers are search requests: identify the book from the image and search here instead of describing it or the web. Keyword or DOI search, saved books, recommendations, history and quota, WeRead import, connectivity diagnosis via the zlib CLI. For local e-book metadata use the metadata skill; for Kindle delivery use the kindle skill."
 license: MIT
 ---
 
@@ -54,8 +54,9 @@ identify the book via web search:
    other-language form if the book is a translation (Chinese ↔ English); the
    ISBN of either edition (cover, or a web catalogue lookup) also works as a
    query when every title form comes back empty.
-   Still nothing → say so plainly; only then may you fall back to a web
-   search to check whether the book exists at all.
+   Still nothing → run step 4's registry check before declaring the miss;
+   only then say so plainly, and only then may you fall back to a web search
+   to check whether the book exists at all.
    A title-only Chinese search that returns books sharing the SAME main title
    is still not a hit: common-word titles collide (同名异书), so anchor on
    subtitle/translator/publisher before treating any result as the target.
@@ -74,15 +75,19 @@ identify the book via web search:
    path and page count in the note, so the daily backfill hunts only the
    final version.
 4. Before concluding a miss, check the user's wanted-book registry
-   (`~/Z-Library/wanted.tsv`, the zlib-book-backfill workflow): grep it by
-   title keyword + author surname as soon as a search returns only 同名异书 —
+   (`~/Z-Library/wanted.tsv`, TSV columns added/title/author/status/note;
+   the zlib-book-backfill cron workflow — its skill lives at
+   `~/.hermes/skills/zlib-book-backfill/` — re-searches `wanting` rows
+   nightly): grep it by title keyword + author surname as soon as a search
+   returns only 同名异书 —
    the title may already be tracked from an earlier cover photo. An existing
    `wanting` row means the book was already verified absent: never register
-   it twice; run only the variant shapes its 补搜词 list still lacks (the
-   web-verified ISBN, the other-language title), then patch the fresh
-   findings into that row with the patch tool — edition anchors
+   it twice; run only the variant shapes its 补搜词 (re-search query) list
+   still lacks (the web-verified ISBN, the other-language title), then patch
+   the fresh findings into that row with your `patch` tool — edition anchors
    (publisher/ISBN/pages), corrected cover misreads, new 异书 hits as
-   protection items. A duplicate row makes the daily backfill chase the same
+   protection items (facts that keep the nightly re-search from repeating
+   the same miss). A duplicate row makes the daily backfill chase the same
    missing book twice.
 5. Web search is for what the user explicitly asks later (reviews, ratings)
    — never for identifying the cover or finding where to download.
@@ -147,8 +152,8 @@ nonzero exit (throttle, 503) aborts the whole script before the remaining
 planned commands run, silently converting a partial batch into "unknown"
 results. Capture each command's output and exit status separately and keep
 going; when a failure prints nothing on stdout, rerun it with stderr visible
-before classifying — rc=1 is not in any documented exit-code table, and only
-stderr names the endpoint or reason.
+before classifying — rc=1 only means "other error"; it does not name the
+endpoint or reason, only stderr does.
 
 Catalog searches retry HTTP 502, 503 and 504 up to twice. If the gateway
 error persists, report the failed query separately from searches with no
@@ -214,7 +219,9 @@ a ≤20 MB copy or a follow-up split) — never as a post-pick surprise.
 **Check the local library before downloading.** `zlib download` never inspects
 the destination: a file with the same name is silently overwritten. On macOS's
 case-insensitive default filesystem, names differing only in letter case also
-collide (261227 实证: 下载 「around town」 原地覆盖已有 「Around Town」 件, 目录条目保留旧名) —
+collide (verified 2026-12-27: downloading "around town" overwrote the
+existing "Around Town" file in place, leaving the directory entry under
+the old name) —
 same-title different-edition copies need distinct filenames before downloading. Before
 downloading, look for the book in the user's local library — search FILE NAMES
 by title and author in the destination folder and in any other folder the user
@@ -312,7 +319,8 @@ rather than spending quota on another copy of the same scan. Poppler may emit
 one 'Unknown segment type in JBIG2 stream' warning per rendered page on
 DuXiu-sourced scans while every page still renders correctly — treat repeated
 warnings alone as noise, and disqualify only after a rendered page visibly
-fails (2026-12-29 实证: 第4集每页1条告警、抽检页完好). For Chinese platform e-book PDFs (方正阿帕比/Apabi watermark), the file is re-typeset, so the PDF page count can be roughly half the site's print page count with content complete — judge completeness by structure anchors (CIP/版权页, 简介/目录, one interior sample from each chapter or dialogue, a natural closing page), never by matching page counts; the watermark may be faint and confined to a few pages, so render the cover and a couple of interiors before claiming its presence or absence. On a scan with no text layer, skip per-chapter anchor sampling and use the TOC↔body mutual check instead: render the last 目录 page and the last book page — the TOC's final chapter and its start page must cover the body's closing page.
+fails (verified 2026-12-29: the volume-4 file logged one warning per page
+while every sampled page rendered intact). For Chinese platform e-book PDFs (方正阿帕比/Apabi watermark), the file is re-typeset, so the PDF page count can be roughly half the site's print page count with content complete — judge completeness by structure anchors (CIP/版权页, 简介/目录, one interior sample from each chapter or dialogue, a natural closing page), never by matching page counts; the watermark may be faint and confined to a few pages, so render the cover and a couple of interiors before claiming its presence or absence. On a scan with no text layer, skip per-chapter anchor sampling and use the TOC↔body mutual check instead: render the last 目录 page and the last book page — the TOC's final chapter and its start page must cover the body's closing page.
 
 **Anna's Archive / DuXiu collection PDFs** (`pdfinfo` Creator `DuXiu/SuperStar`) append generated metadata pages at the very end — a 'Document generated by Anna's Archive' note page plus a JSON stats block. Run the natural-closing check on the last BOOK page before that tail, not the literal final PDF page; read the stats as a completeness anchor (`book_page_count_found` = `book_page_count_max`, `pdf_generation_missing_pages: false`). Whole-document `pdftotext | wc -c` returning only formfeeds plus that note is the no-text-layer signature: lossless image scan, no per-page watermark — report as viewable/printable but not searchable.
 

@@ -22,7 +22,10 @@ it is; report the matched copy's edition, not the photo's supposed one.
 When a copy's listing metadata names a different author than its own cover
 prints (uploaders stamp the series author on every volume), the author printed
 on the copy's cover wins for attribution — note the metadata error in the
-report instead of dropping the copy.
+report instead of dropping the copy. This settles listing-vs-cover disputes
+before download only: once the file is on disk, the copyright-page CIP block
+below outranks every cover read, and it names the actual volume's author
+where the cover still carries the series author.
 
 When a copy's thumbnail disagrees with the photo on a design detail, zoom
 before judging: re-read both images with a vision region crop over the disputed
@@ -38,11 +41,15 @@ downloaded file's own cover at acceptance.
 
 A suspected ghost read — a small-text element (author line, publisher name,
 badge text) that metadata contradicts — is settled by a vision region crop of
-exactly that area on a high-DPI render (150 dpi, not the listing thumbnail): if
-the area carries no such text at all, the read was prior-injected
-hallucination, not a misread, and the metadata stands. Small-text identity
-reads only count from a high-DPI render; at thumbnail scale the model fills
-unreadable names and imprints with plausible priors.
+exactly that area on a high-DPI render (150 dpi, not the listing thumbnail).
+The render comes from the downloaded file's cover page (`pdftoppm -png -r
+150`), so this is an acceptance-time check: before download, treat a
+metadata-contradicted small-text read as suspect and let the metadata stand —
+do not download early just to settle it. On the render, if the area carries
+no such text at all, the read was prior-injected hallucination, not a
+misread, and the metadata stands. Small-text identity reads only count from a
+high-DPI render; at thumbnail scale the model fills unreadable names and
+imprints with plausible priors.
 
 When the site has no copies to compare against (brand-new titles), verify the
 small-text author/subtitle read against publisher catalogue or e-commerce
@@ -98,7 +105,8 @@ first-edition records too and do not indicate a new edition.
 
 Structured JSON without the desktop page's scraping friction: find the subject
 id via `https://www.douban.com/search?cat=1001&q=<title+author>`, then fetch
-`https://m.douban.com/rexxar/api/v2/book/<id>` for title, subtitle, press,
+`https://m.douban.com/rexxar/api/v2/book/<id>` with a browser `User-Agent`
+header (a bare curl answers 400) for title, subtitle, press,
 producer, pubdate, pages, price, translator and the full chapter catalog. The
 chapter catalog doubles as an identity anchor (a translation maps
 chapter-for-chapter onto its original), and it settles translator-name readings
