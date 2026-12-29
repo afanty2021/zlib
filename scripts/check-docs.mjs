@@ -33,8 +33,10 @@ const skipped = /^site\/zh\//;
 // copyright-page field names, two character confusion pairs, the DuXiu
 // platform and Baidu Baike catalogue names, and the Chinese `title author
 // ISBN` web-search template.
-const englishOnly = [/^docs\//, /^\.agents\/skills\//, /^plugins\/[^/]+\/skills\//];
-const cjkAllowed = [
+// Exported for scripts/check-docs.test.mjs, which pins the cjkAllowed file
+// set so regex drift cannot widen the exemption silently.
+export const englishOnly = [/^docs\//, /^\.agents\/skills\//, /^plugins\/[^/]+\/skills\//];
+export const cjkAllowed = [
   /^docs\/site\.md$/,
   /^\.agents\/skills\/repo-readme\/references\//,
   /^(\.agents|plugins\/zlib)\/skills\/zlib\/SKILL\.md$/,

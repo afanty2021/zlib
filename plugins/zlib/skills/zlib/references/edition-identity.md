@@ -95,8 +95,8 @@ Classify the file with
 `pdfimages -list` on one interior page — full-page bilevel (JBIG2/CCITT)
 images mean a raster scan, no page images with sharp text mean vector
 outlines — because a 300dpi bilevel scan renders crisp enough to pass as
-native in a vision read. The OCR recipe lives in SKILL.md's PDF acceptance
-section.
+native in a vision read. The local OCR recipe itself lives above, in the
+vision-quota fallback paragraph.
 
 Editor credits in author metadata ("Jenkins, Rob, editor") appear on
 first-edition records too and do not indicate a new edition.

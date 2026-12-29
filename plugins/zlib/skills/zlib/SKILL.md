@@ -97,7 +97,8 @@ low-resolution cover photo — vision reads hallucinate plausible names; when
 the edition matters, fetch the candidates' `cover` images and compare them
 against the photo (the matched copy's cover wins — but a listing thumbnail
 showing a different edition than the photo does not disqualify a copy whose
-metadata and file-derived TOC match the target), and settle identity or
+metadata (author/ISBN/publisher/year) matches the target; acceptance then
+settles identity from the downloaded file's own cover), and settle identity or
 translator disputes from the file's own copyright page or the douban
 catalogue. Full depth — cover-fetch commands, thumbnail-zoom rule, CIP-block
 precedence, douban mobile API recipe:
@@ -305,9 +306,10 @@ page dump shows a stamp, strip whitespace from pdftotext output before
 counting occurrences — a plain grep of the visible string can return zero on
 a stamped file. When a stamp does repeat,
 measure its spread (`pdftotext file.pdf - | grep -ci '<stamp>'` against the
-page count) and classify it: a text-layer footer promo ad on a re-typeset PDF
-is cosmetic — report it, don't disqualify the copy or spend quota
-re-downloading. When the same title was also delivered as EPUB, check the EPUB
+page count) and classify it: when real book text accompanies the stamp, a
+text-layer footer promo ad on a re-typeset PDF is cosmetic — report it, don't
+disqualify the copy or spend quota re-downloading; a dump that carries only
+the stamp is the image-pages case above, not a cosmetic one. When the same title was also delivered as EPUB, check the EPUB
 for the same stamp (extract with `unzip` and `grep -r` for the stamp string;
 the EPUB copy is often clean) and tell the user which format is the clean read. Judge the text layer only with `pdftotext` on sampled pages: a chat-side
 document reader can reject a clean re-typeset PDF with a 'needs OCR' error
@@ -329,8 +331,10 @@ EPUB and `unzip -t` must pass — an EPUB is a zip, and a truncated download
 still shows a plausible size. `zlib meta` must return the expected
 title/author/ISBN plus the embedded `zlib-id`. Verify completeness
 structurally, not by size: `unzip -p file.epub '*.ncx' | grep -o '<text>[^<]*</text>'`
-dumps the table of contents — match its chapter count and titles against the
-known TOC (for a translation, against the original's chapters).
+dumps the table of contents (an EPUB 3 may ship no `.ncx` at all — then dump
+the nav document instead: `unzip -p file.epub '*nav*.xhtml'`) — match its
+chapter count and titles against the known TOC (for a translation, against
+the original's chapters).
 
 **Bulk same-series downloads (three or more books, each over 40 MB):** the
 agent shell caps foreground commands at 600 s, which five serial downloads
@@ -400,14 +404,16 @@ untouched and the quota unconsumed; report availability as undetermined.
 Schedule the retry instead of asking the user to come back: create a one-shot
 scheduled job ~1h out whose prompt is self-contained (title/author/publisher
 anchors, the search commands, and the outcome branches). It re-runs the
-search, then: hits → present a decision card, still no download without
-explicit confirmation; true zero hits → verify ISBN/edition anchors with a
+search, then: hits → present a decision card if none was answered yet, still
+no download without explicit confirmation; true zero hits → verify ISBN/edition anchors with a
 web lookup first, then register with those anchors and notify; service still
 down → report undetermined, no registration. Tell the user the retry is
 scheduled and will report back here.
 
 The same outage shape also reaches non-search endpoints. `Service Unavailable`
-on `/eapi/book/<id>` (the download fetch step) or `/eapi/user/profile` across
+on `/eapi/book/<id>` (the download fetch step; the logged URL carries the
+record hash — `/eapi/book/<id>/<hash>` — so match the shape by prefix) or
+`/eapi/user/profile` across
 two or more built-in domains while `doctor` is healthy is a server-side EAPI
 fault, not a domain fault: stop after 2–3 domain overrides (an override can
 only fix a fault that follows a domain, not one that follows the endpoint),

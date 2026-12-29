@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { routingTriggerProblems, skillIndexWindow } from './check-docs.mjs';
+import { routingTriggerProblems, skillIndexWindow, englishOnly, cjkAllowed } from './check-docs.mjs';
 
 const skillPath = '.agents/skills/zlib/SKILL.md';
 const windowProblem = (label) =>
@@ -37,4 +37,35 @@ test('the cover-fix description that lost the article trigger fails the guard', 
 test('files outside the zlib skill are not routed on and never fail the guard', () => {
   assert.deepEqual(routingTriggerProblems('README.md', 'description: nothing routable here'), []);
   assert.deepEqual(routingTriggerProblems('.agents/skills/zlib/references/connection.md', 'description: "books"'), []);
+});
+
+// The cjkAllowed entries carry no test of their own inside check-docs.mjs;
+// pin the file set they cover so the exemption cannot widen silently.
+test('every zlib skill file quoting CJK is covered by its cjkAllowed entry', () => {
+  const quoting = [
+    '.agents/skills/zlib/SKILL.md',
+    'plugins/zlib/skills/zlib/SKILL.md',
+    '.agents/skills/zlib/references/edition-identity.md',
+    'plugins/zlib/skills/zlib/references/edition-identity.md',
+  ];
+  for (const name of quoting) {
+    assert.ok(englishOnly.some((re) => re.test(name)), `${name} must stay in English-only scope`);
+    assert.ok(cjkAllowed.some((re) => re.test(name)), `${name} quotes CJK and needs its cjkAllowed entry`);
+  }
+});
+
+test('the zlib cjkAllowed entries stay narrow', () => {
+  // connection.md is in scope and NOT exempt: CJK there must keep failing.
+  assert.ok(englishOnly.some((re) => re.test('.agents/skills/zlib/references/connection.md')));
+  assert.ok(!cjkAllowed.some((re) => re.test('.agents/skills/zlib/references/connection.md')));
+  // Anchored entries: near-miss paths cannot ride the exemption.
+  const nearMisses = [
+    '.agents/skills/zlib/references/edition-identity.md.bak',
+    '.agents/skills/zlib/references/edition-identity.md/extra.md',
+    '.agents/skills/other/SKILL.md',
+    'plugins/zlib2/skills/zlib/SKILL.md',
+  ];
+  for (const name of nearMisses) {
+    assert.ok(!cjkAllowed.some((re) => re.test(name)), `${name} must not match any cjkAllowed entry`);
+  }
 });
