@@ -104,14 +104,24 @@ first-edition records too and do not indicate a new edition.
 ## Chinese catalogue lookups (douban mobile API)
 
 Structured JSON without the desktop page's scraping friction: find the subject
-id via `https://www.douban.com/search?cat=1001&q=<title+author>`, then fetch
+id via the mobile search endpoint
+`https://m.douban.com/rexxar/api/v2/search/book?count=5&q=<title+author>` with
+the same browser `User-Agent` header — it returns `items[].target.id` plus
+`has_ebook` per hit. The desktop `https://www.douban.com/search?cat=1001&q=`
+URL answers with navigation chrome and no subject ids (verified dead end) — go
+straight to the mobile search endpoint. Then fetch
 `https://m.douban.com/rexxar/api/v2/book/<id>` with a browser `User-Agent`
 header (a bare curl answers 400) for title, subtitle, press,
 producer, pubdate, pages, price, translator and the full chapter catalog. The
 chapter catalog doubles as an identity anchor (a translation maps
 chapter-for-chapter onto its original), and it settles translator-name readings
 that covers garble (similar characters like 泽/译). The API may omit the ISBN on
-very new titles; when it does, an ISBN query on zlib cannot run.
+very new titles; when it does, an ISBN query on zlib cannot run. A brand-new
+title whose douban record shows `has_ebook: false` and a null ISBN is confirmed
+print-only — say so plainly when reporting the miss (纸质版在售、电子版未上架),
+then register it in wanted.tsv anchored on the douban subject id plus the
+variant queries already tried and their 补搜词, so the nightly backfill
+re-searches without repeating the dead variants.
 
 When the douban route stalls, web-search the bare ISBN string (or
 `书名 作者 ISBN`): for recent simplified-Chinese titles the 百度百科 entry,

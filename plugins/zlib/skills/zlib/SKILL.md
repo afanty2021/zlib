@@ -88,7 +88,14 @@ identify the book via web search:
    (publisher/ISBN/pages), corrected cover misreads, new 异书 hits as
    protection items (facts that keep the nightly re-search from repeating
    the same miss). A duplicate row makes the daily backfill chase the same
-   missing book twice.
+   missing book twice. When the registry grep hits a row by the SAME AUTHOR
+   for a DIFFERENT book (common with prolific school-series authors — same
+   author ≠ same series), the hit does NOT establish identity: verify
+   title/publisher/series anchors, and if it is a different book register a
+   new row with a cross-reference protection note ('勿与《异书名》<出版社
+   年份>混淆，已另登记') in its note — the nightly re-search queries often
+   include the author name, and without the note one book's stock can be
+   substituted for the other's miss.
 5. Web search is for what the user explicitly asks later (reviews, ratings)
    — never for identifying the cover or finding where to download.
 
