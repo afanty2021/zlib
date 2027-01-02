@@ -49,11 +49,24 @@ identify the book via web search:
    search per volume (series title + level + author); the same copy recurs
    across result sets — dedupe by full `id` before presenting. When the
    photo covers only part of a known series, search the missing levels too
-   and offer completing the set as a decision-card option.
+   and offer completing the set as a decision-card option. The site's broad
+   series-title search cannot enumerate a series — it returns only noise
+   bundles — so take the authoritative volume list from a web lookup
+   (publisher announcement, encyclopedia entry) and search each volume by
+   its own title.
 3. Zero hits? Retry with the title alone, then with the title's
    other-language form if the book is a translation (Chinese ↔ English); the
    ISBN of either edition (cover, or a web catalogue lookup) also works as a
-   query when every title form comes back empty.
+   query when every title form comes back empty. Then run an author-anchored
+   query (author string + one series/subject word) before declaring the miss:
+   it surfaces the author's other on-site books — offer those as separate
+   near-substitutes, never as the target — and a hit proves the site indexes
+   that author string, so the target's miss is real and the surfaced book
+   becomes a protection item for the registry note.
+   A catalogue snippet that truncates the ISBN (e.g. "978-7-122-26388-...") is
+   still usable: compute the ISBN-13 check digit from the known 12 digits
+   (alternate weights 1,3; check = (10 − sum mod 10) mod 10) and search the
+   completed 13-digit number — a truncated anchor is not a missing one.
    Still nothing → run step 4's registry check before declaring the miss;
    only then say so plainly, and only then may you fall back to a web search
    to check whether the book exists at all.
@@ -95,7 +108,11 @@ identify the book via web search:
    new row with a cross-reference protection note ('勿与《异书名》<出版社
    年份>混淆，已另登记') in its note — the nightly re-search queries often
    include the author name, and without the note one book's stock can be
-   substituted for the other's miss.
+   substituted for the other's miss. Register a missing series one row PER
+   volume — the title carries series name + volume, the note carries the
+   series composition and cross-references the sibling rows — the nightly
+   backfill matches per title, and a combined row cannot tell which volume
+   a later hit actually completes.
 5. Web search is for what the user explicitly asks later (reviews, ratings)
    — never for identifying the cover or finding where to download.
 
@@ -217,12 +234,22 @@ the choices: each file costs one quota, and the user often keeps both formats of
 one edition side by side. When the pictured edition is a recent translation
 missing from the site but the original-language edition is in stock, put BOTH
 outcomes on one card: the original's format options, and whether to register
-the missing translation for the daily backfill. Registration stays a user
+the missing translation for the daily backfill. When the pictured translation
+IS in stock, still search the original-language title once before building the
+card and list the original's copies as separate choices (translation /
+original / both) — this user reads translated academic and teaching books side
+by side with their originals and often takes both. When only an EARLIER edition
+of the original is in stock — the common shape for a just-revised title — put its
+copy choices on the card labelled as the earlier edition, alongside the
+registration choice; the user decides whether the older edition serves or only
+the current one counts. Registration stays a user
 choice on the card — never auto-register a translation the user may be happy
 to read in the original. On WeCom a file over 20 MB cannot be attached in chat,
 so each option carries its delivery consequence on the card itself (big scans
 land in the local downloads folder for desktop reading; in-chat delivery means
 a ≤20 MB copy or a follow-up split) — never as a post-pick surprise.
+
+When several copies of the SAME edition are in stock (same publisher/year/edition string, differing only in size and uploader metadata), put a compare-and-keep-best option on the card: download the two most promising copies, acceptance-check both, keep the better one and delete the inferior — the option's own wording is what authorizes that deletion, so state the delete consequence on the card itself. Pick the keeper on scan quality, never on listing metadata: compare resolution via `pdfinfo` Page size in points (larger = higher-res scan) and text-layer cleanliness via `pdftotext` on the front-matter and blurb pages (OCR garble there means a noisy OCR layer throughout the file). A listing's missing author credit or ISBN does not disqualify a copy — verify the edition from the file's own copyright page and repair the winner's metadata with `zlib meta` after picking; broken listing metadata alone never justifies spending quota on a third copy.
 
 **Check the local library before downloading.** `zlib download` never inspects
 the destination: a file with the same name is silently overwritten. On macOS's
@@ -240,7 +267,11 @@ Filename search only: content/grep search cannot see inside zip-based formats
 way, burning quota). Run the filename check as several precise globs — title
 keyword, author surname, romanized author — instead of one brace-alternation
 pattern like `*{A,B}*`: brace globs are not expanded, so the pattern over-matches
-every file and the real signal drowns.
+every file and the real signal drowns. Keep the filesystem check shallow — `search_files (target='files', pattern='*<surname>*')`
+on the configured download dir (and any listed library dir) first, or one shallow
+`find` at depth ≤2; do NOT sweep deep personal trees (Documents, Downloads) with a recursive
+find in the preflight, the traversal can outrun the shell timeout and stalls
+the whole download flow before a single byte moves.
 If the same edition is already local, do not re-download — say where it is.
 Different volumes of a series and different editions of one title are not
 duplicates. An explicit user request to download again overrides this check.
@@ -264,13 +295,23 @@ one-time choice. To set a download directory for one invocation only, use
 `--dir` (NOT `-o`; `-o` is not a valid flag for `zlib download` — omit it and
 the CLI will use its default destination).
 
-If `quota_known` is true and `daily_remaining` is zero, report the exhausted
-quota instead of attempting downloads. If quota is unknown, report it as unknown;
-zero placeholder fields do not establish exhaustion.
+On this user's CLI, `daily_remaining: 0` in `profile` is NOT a download gate —
+backup accounts are configured and rotate automatically: state the zero honestly
+on the decision card, then run the confirmed pick; the CLI re-checks quotas
+server-side at download time (the progress line 'Attempts hit the daily limit
+everywhere; re-checking quotas with the server' can precede a successful
+transfer). Only stop if the download itself still fails on quota after that
+re-check. If quota is unknown, report it as unknown;
+zero placeholder fields do not establish exhaustion. A stale recalled memory claiming
+today's quota is spent is equally non-authoritative — it can describe a rotated
+backup account or an earlier day; run the live `profile` check before refusing a
+download on that basis.
 
 Success requires exit code 0 and the JSON `path`. Report that path. Other exit
 codes: `3` means the user must run `zlib login` in their own terminal; `4` is a
-network or mirror problem (suggest `zlib doctor`); `5` means the book was saved
+network or mirror problem (suggest `zlib doctor`) — when `doctor`
+reports every domain healthy the drop was transient: retry the same `id:hash`
+once immediately before any deeper diagnosis; `5` means the book was saved
 but Kindle or WeRead delivery failed (the JSON `kindle.error` or `weread.error`
 says why; do not download again); `130` means it was cancelled. If the command
 times out or fails, inspect the destination before retrying; a partial file or
@@ -307,7 +348,12 @@ lead-in like 「图示如下：」 followed by blank space), render the NEXT pag
 flagging incompleteness — re-typeset PDFs routinely break figures across page
 boundaries. Treat watermark-string grep hits as stamps only when they repeat
 across pages; single hits of ordinary words ('removed', 'bookmark') inside
-flowing prose are false positives, not watermarks. Stamp strings are often
+flowing prose are false positives, not watermarks. Before counting a stamp's
+spread, inspect the actual matched lines: a broad substring alternative in the
+grep pattern (e.g. `anna`) inflates the hit count with name collisions
+(Hannah, Annan, Hanna) that look like 'repeats across pages' but are distinct
+words — classify a stamp only by the FULL stamp string repeating, and grep the
+specific stamp string rather than a generic substring. Stamp strings are often
 obfuscated to dodge grep (an internal space inside the brand word), so when a
 page dump shows a stamp, strip whitespace from pdftotext output before
 counting occurrences — a plain grep of the visible string can return zero on
@@ -329,19 +375,31 @@ one 'Unknown segment type in JBIG2 stream' warning per rendered page on
 DuXiu-sourced scans while every page still renders correctly — treat repeated
 warnings alone as noise, and disqualify only after a rendered page visibly
 fails (verified 2026-12-29: the volume-4 file logged one warning per page
-while every sampled page rendered intact). For Chinese platform e-book PDFs (方正阿帕比/Apabi watermark), the file is re-typeset, so the PDF page count can be roughly half the site's print page count with content complete — judge completeness by structure anchors (CIP/版权页, 简介/目录, one interior sample from each chapter or dialogue, a natural closing page), never by matching page counts; the watermark may be faint and confined to a few pages, so render the cover and a couple of interiors before claiming its presence or absence. On a scan with no text layer, skip per-chapter anchor sampling and use the TOC↔body mutual check instead: render the last 目录 page and the last book page — the TOC's final chapter and its start page must cover the body's closing page.
+while every sampled page rendered intact). Listing page counts are approximations of the print edition on any PDF — even a
+clean publisher PDF runs a few pages off the listing (blank back pages, differing
+front matter), so never declare truncation from a count mismatch alone; judge by
+structure anchors. For Chinese platform e-book PDFs (方正阿帕比/Apabi watermark), the file is re-typeset, so the PDF page count can be roughly half the site's print page count with content complete — judge completeness by structure anchors (CIP/版权页, 简介/目录, one interior sample from each chapter or dialogue, a natural closing page), never by matching page counts; the watermark may be faint and confined to a few pages, so render the cover and a couple of interiors before claiming its presence or absence. On a scan with no text layer, skip per-chapter anchor sampling and use the TOC↔body mutual check instead: render the last 目录 page and the last book page — the TOC's final chapter and its start page must cover the body's closing page. Confirm with the page-offset check: PDF page index minus printed page number must stay constant across every sampled anchor (TOC, interior, closing); a drifting offset means pages were inserted or dropped mid-scan even when both endpoints look intact.
 
 **Anna's Archive / DuXiu collection PDFs** (`pdfinfo` Creator `DuXiu/SuperStar`) append generated metadata pages at the very end — a 'Document generated by Anna's Archive' note page plus a JSON stats block. Run the natural-closing check on the last BOOK page before that tail, not the literal final PDF page; read the stats as a completeness anchor (`book_page_count_found` = `book_page_count_max`, `pdf_generation_missing_pages: false`). Whole-document `pdftotext | wc -c` returning only formfeeds plus that note is the no-text-layer signature: lossless image scan, no per-page watermark — report as viewable/printable but not searchable.
 
 **Acceptance-check downloaded EPUBs before reporting.** `file` must report
 EPUB and `unzip -t` must pass — an EPUB is a zip, and a truncated download
 still shows a plausible size. `zlib meta` must return the expected
-title/author/ISBN plus the embedded `zlib-id`. Verify completeness
+title/author/ISBN plus the embedded `zlib-id`. Uploader EPUB metadata is often
+broken (a UUID as title, `Unknown` authors): repair before delivering via the
+metadata skill — `zlib meta "<file>" --fetch --isbn <edition isbn> --json`, take
+the score-1 `match: isbn` candidate's fields, embed the catalogue cover (fetch
+the cover image with a browser User-Agent and Referer header — catalogue CDNs
+reject bare curls) and `--rename`; set title/authors on the PDF twin too (PDF
+metadata stores title/authors/tags/description only). Verify completeness
 structurally, not by size: `unzip -p file.epub '*.ncx' | grep -o '<text>[^<]*</text>'`
 dumps the table of contents (an EPUB 3 may ship no `.ncx` at all — then dump
 the nav document instead: `unzip -p file.epub '*nav*.xhtml'`) — match its
 chapter count and titles against the known TOC (for a translation, against
-the original's chapters).
+the original's chapters). A degenerate ncx (one nav point, e.g. only「开始」)
+is not proof of truncation: judge completeness by full-text head/tail anchors
+(front-matter first lines, the final page number / afterword closing) against
+the sibling PDF or the original's ending instead.
 
 **Bulk same-series downloads (three or more books, each over 40 MB):** the
 agent shell caps foreground commands at 600 s, which five serial downloads
