@@ -43,10 +43,12 @@ test('files outside the zlib skill are not routed on and never fail the guard', 
 // pin the file set they cover so the exemption cannot widen silently.
 test('every zlib skill file quoting CJK is covered by its cjkAllowed entry', () => {
   const quoting = [
-    '.agents/skills/zlib/SKILL.md',
-    'plugins/zlib/skills/zlib/SKILL.md',
     '.agents/skills/zlib/references/acceptance.md',
     'plugins/zlib/skills/zlib/references/acceptance.md',
+    '.agents/skills/zlib/references/book-image-search.md',
+    'plugins/zlib/skills/zlib/references/book-image-search.md',
+    '.agents/skills/zlib/references/decision-card.md',
+    'plugins/zlib/skills/zlib/references/decision-card.md',
     '.agents/skills/zlib/references/edition-identity.md',
     'plugins/zlib/skills/zlib/references/edition-identity.md',
   ];
@@ -57,9 +59,12 @@ test('every zlib skill file quoting CJK is covered by its cjkAllowed entry', () 
 });
 
 test('the zlib cjkAllowed entries stay narrow', () => {
-  // connection.md and recovery.md are in scope and NOT exempt: CJK there
-  // must keep failing.
+  // SKILL.md, connection.md and recovery.md are in scope and NOT exempt:
+  // SKILL.md quotes no CJK since the search-flow terms moved to
+  // book-image-search.md, and CJK in these files must keep failing.
   for (const name of [
+    '.agents/skills/zlib/SKILL.md',
+    'plugins/zlib/skills/zlib/SKILL.md',
     '.agents/skills/zlib/references/connection.md',
     '.agents/skills/zlib/references/recovery.md',
   ]) {
@@ -70,6 +75,7 @@ test('the zlib cjkAllowed entries stay narrow', () => {
   const nearMisses = [
     '.agents/skills/zlib/references/edition-identity.md.bak',
     '.agents/skills/zlib/references/edition-identity.md/extra.md',
+    '.agents/skills/zlib/references/acceptance.md.bak',
     '.agents/skills/other/SKILL.md',
     'plugins/zlib2/skills/zlib/SKILL.md',
   ];

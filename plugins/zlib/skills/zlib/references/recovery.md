@@ -2,9 +2,8 @@
 
 Two failure shapes that are not connectivity problems, and the rules for
 each: an account banned from search, and a server-side EAPI outage. Read
-this before acting on either; `profile` and `doctor` keep working through
-both — a working login ≠ working search, and a healthy domain alone does
-not establish a working service.
+this before acting on either; a working login ≠ working search, and a
+healthy domain alone does not establish a working service.
 
 ## Account ban recovery (search layer)
 

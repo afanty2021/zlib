@@ -37,96 +37,16 @@ the non-interactive forms below.
 ## A book image is a search request
 
 When the message is (or contains) a photo of a book cover, a book page, or a
-screenshot about a book, treat it as "find this book on Z-Library" — do not
-identify the book via web search:
-
-1. Read title and author off the image — the auto-description in the message
-   usually already carries them; use your vision tool only if it missed them.
-   Publisher/ISBN refine the match but are optional.
-2. Run the normal preflight (binary + login), then
-   `zlib search "<title> <author>" --json --count 10` and relay the results
-   as a markdown table as usual. A photo showing several volumes is one
-   search per volume (series title + level + author); the same copy recurs
-   across result sets — dedupe by full `id` before presenting. When the
-   photo covers only part of a known series, search the missing levels too
-   and offer completing the set as a decision-card option. The site's broad
-   series-title search cannot enumerate a series — it returns only noise
-   bundles — so take the authoritative volume list from a web lookup
-   (publisher announcement, encyclopedia entry) and search each volume by
-   its own title.
-3. Zero hits? Retry with the title alone, then with the title's
-   other-language form if the book is a translation (Chinese ↔ English); the
-   ISBN of either edition (cover, or a web catalogue lookup) also works as a
-   query when every title form comes back empty. Then run an author-anchored
-   query (author string + one series/subject word) before declaring the miss:
-   it surfaces the author's other on-site books — offer those as separate
-   near-substitutes, never as the target — and a hit proves the site indexes
-   that author string, so the target's miss is real and the surfaced book
-   becomes a protection item for the registry note.
-   A catalogue snippet that truncates the ISBN (e.g. "978-7-122-26388-...") is
-   still usable: compute the ISBN-13 check digit from the known 12 digits
-   (alternate weights 1,3; check = (10 − sum mod 10) mod 10) and search the
-   completed 13-digit number — a truncated anchor is not a missing one.
-   Still nothing → run step 4's registry check before declaring the miss;
-   only then say so plainly, and only then may you fall back to a web search
-   to check whether the book exists at all.
-   A title-only Chinese search that returns books sharing the SAME main title
-   is still not a hit: common-word titles collide (同名异书), so anchor on
-   subtitle/translator/publisher before treating any result as the target.
-   When every variant misses a recent Chinese edition, the ISBN fallback may
-   be impossible — brand-new titles are absent from public catalogues (the
-   douban API can omit the ISBN field entirely), so an ISBN query cannot run:
-   report "not found under N query variants" instead of asserting zero hits
-   from a check you never executed.
-   Zero hits on a book the web check shows was JUST published? Look for an
-   author-sanctioned free full text before registering: authors of new
-   academic books often host a fully matching preprint on their own site,
-   and conference announcement pages quote the link (resolve shorteners with
-   `curl -sL -o /dev/null -w '%{url_effective}'` before downloading).
-   Delivering it costs no quota and serves the request now — still register
-   the published edition in wanted.tsv afterward, with the preprint's local
-   path and page count in the note, so the daily backfill hunts only the
-   final version.
-4. Before concluding a miss, check the user's wanted-book registry
-   (`~/Z-Library/wanted.tsv`, TSV columns added/title/author/status/note;
-   the zlib-book-backfill cron workflow — its skill lives at
-   `~/.hermes/skills/zlib-book-backfill/` — re-searches `wanting` rows
-   nightly): grep it by title keyword + author surname as soon as a search
-   returns only 同名异书 —
-   the title may already be tracked from an earlier cover photo. An existing
-   `wanting` row means the book was already verified absent: never register
-   it twice; run only the variant shapes its 补搜词 (re-search query) list
-   still lacks (the web-verified ISBN, the other-language title), then patch
-   the fresh findings into that row with your `patch` tool — edition anchors
-   (publisher/ISBN/pages), corrected cover misreads, new 异书 hits as
-   protection items (facts that keep the nightly re-search from repeating
-   the same miss). A duplicate row makes the daily backfill chase the same
-   missing book twice. When the registry grep hits a row by the SAME AUTHOR
-   for a DIFFERENT book (common with prolific school-series authors — same
-   author ≠ same series), the hit does NOT establish identity: verify
-   title/publisher/series anchors, and if it is a different book register a
-   new row with a cross-reference protection note ('勿与《异书名》<出版社
-   年份>混淆，已另登记') in its note — the nightly re-search queries often
-   include the author name, and without the note one book's stock can be
-   substituted for the other's miss. Register a missing series one row PER
-   volume — the title carries series name + volume, the note carries the
-   series composition and cross-references the sibling rows — the nightly
-   backfill matches per title, and a combined row cannot tell which volume
-   a later hit actually completes.
-5. Web search is for what the user explicitly asks later (reviews, ratings)
-   — never for identifying the cover or finding where to download.
-
-**Pinning the edition:** never claim an edition or author credit from a
-low-resolution cover photo — vision reads hallucinate plausible names; when
-the edition matters, fetch the candidates' `cover` images and compare them
-against the photo (the matched copy's cover wins — but a listing thumbnail
-showing a different edition than the photo does not disqualify a copy whose
-metadata (author/ISBN/publisher/year) matches the target; acceptance then
-settles identity from the downloaded file's own cover), and settle identity or
-translator disputes from the file's own copyright page or the douban
-catalogue. Full depth — cover-fetch commands, thumbnail-zoom rule, CIP-block
-precedence, douban mobile API recipe:
-[references/edition-identity.md](references/edition-identity.md).
+screenshot about a book, treat it as "find this book on Z-Library" — identify
+the book from the image and search here; do not identify it via web search.
+The full flow — reading title/author off the image, one search per volume for
+multi-volume photos, the zero-hit retry ladder (title-only, other-language
+form, ISBN with check-digit completion, author-anchored query), the
+wanted.tsv registry check before declaring a miss, and edition pinning — is
+in [references/book-image-search.md](references/book-image-search.md); read
+it before running the first search for a book image. Web search stays for
+what the user explicitly asks later (reviews, ratings), never for identifying
+the cover.
 
 ## Choose the command
 
@@ -217,39 +137,15 @@ download, proceed with a clear match; ask for a selection when editions or forma
 remain ambiguous. Reuse choices already made in the conversation.
 
 **Quota-consuming downloads need the user's explicit pick.** Even when one copy is
-clearly best, present a decision card before downloading — candidate table (format/
-size/quality/pages), the quota cost (quote the LIVE `daily_remaining` from
-`zlib profile --json`, never the account's daily limit — the limit ignores
-downloads already spent today and overstates what a bundle can afford),
-recommended option first (a clarify question
-works well) — and download only what the user picks; leave quota untouched while
-the question is unanswered. If the clarify card times out, suspend: report that
-the card stands with quota untouched and execute when the user confirms by
-option number in chat — do not re-ask immediately and do not auto-execute the
-recommended default. Never list a same-title different-author book
-(同名异书) as an option on the card even when its copies are better rated or
-more numerous — the pictured author line is the anchor; mention it at most as
-a footnote, never as a substitute choice. Include the multi-format/dual-edition bundle as one of
-the choices: each file costs one quota, and the user often keeps both formats of
-one edition side by side. When the pictured edition is a recent translation
-missing from the site but the original-language edition is in stock, put BOTH
-outcomes on one card: the original's format options, and whether to register
-the missing translation for the daily backfill. When the pictured translation
-IS in stock, still search the original-language title once before building the
-card and list the original's copies as separate choices (translation /
-original / both) — this user reads translated academic and teaching books side
-by side with their originals and often takes both. When only an EARLIER edition
-of the original is in stock — the common shape for a just-revised title — put its
-copy choices on the card labelled as the earlier edition, alongside the
-registration choice; the user decides whether the older edition serves or only
-the current one counts. Registration stays a user
-choice on the card — never auto-register a translation the user may be happy
-to read in the original. On WeCom a file over 20 MB cannot be attached in chat,
-so each option carries its delivery consequence on the card itself (big scans
-land in the local downloads folder for desktop reading; in-chat delivery means
-a ≤20 MB copy or a follow-up split) — never as a post-pick surprise.
-
-When several copies of the SAME edition are in stock (same publisher/year/edition string, differing only in size and uploader metadata), put a compare-and-keep-best option on the card: download the two most promising copies, acceptance-check both, keep the better one and delete the inferior — the option's own wording is what authorizes that deletion, so state the delete consequence on the card itself. Pick the keeper on scan quality, never on listing metadata: compare resolution via `pdfinfo` Page size in points (larger = higher-res scan) and text-layer cleanliness via `pdftotext` on the front-matter and blurb pages (OCR garble there means a noisy OCR layer throughout the file). A listing's missing author credit or ISBN does not disqualify a copy — verify the edition from the file's own copyright page and repair the winner's metadata with `zlib meta` after picking; broken listing metadata alone never justifies spending quota on a third copy.
+clearly best, present a decision card before downloading — candidate table,
+the live quota cost, recommended option first — and download only what the
+user picks; leave quota untouched while the question is unanswered. Never
+list a same-title different-author book as an option. The full card-building
+rules — live `daily_remaining` quoting, timeout/suspend behavior,
+translation/original and earlier-edition bundles, compare-and-keep-best,
+WeCom delivery consequences — are in
+[references/decision-card.md](references/decision-card.md); read it before
+building any card.
 
 **Check the local library before downloading.** `zlib download` never inspects
 the destination: a file with the same name is silently overwritten. On macOS's
@@ -342,7 +238,8 @@ reporting any download.
 
 **Bulk same-series downloads (three or more books, each over 40 MB):** the
 agent shell caps foreground commands at 600 s, which five serial downloads
-outlast. Start each download as its own background shell process; the
+outlast, and code-execution tools may gate parallel runs behind an approval.
+Start each download as its own background shell process; the
 environment's completion notification reports each result. Verify each file
 with `ls -l` before reporting success, and do not rerun the whole batch
 because one command timed out. In one zsh batch script, an unmatched glob in

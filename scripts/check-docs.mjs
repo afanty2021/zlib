@@ -23,11 +23,12 @@ const skipped = /^site\/zh\//;
 
 // docs/ and every skill file must be English: repo-readme keeps Chinese
 // README templates in its references. site.md quotes Chinese strings from the
-// zh site as line-breaking test data. zlib/SKILL.md quotes Chinese terms as
-// working data for its search and registry rules: the same-title
-// different-book collision term and its different-book-hits variant, the
-// backfill re-search-query list term, and the quoted cross-reference
-// protection-note template. zlib's acceptance reference quotes the
+// zh site as line-breaking test data. zlib's SKILL.md quotes no CJK itself:
+// the search-flow terms live in its book-image-search reference — the
+// same-title different-book collision term and its different-book-hits
+// variant, the backfill re-search-query list term, and the quoted
+// cross-reference protection-note template — and the decision-card reference
+// quotes the collision term. zlib's acceptance reference quotes the
 // acceptance-side data classes: the quoted figure lead-in a page dump shows,
 // the Apabi watermark platform name, the copyright-page and table-of-contents
 // structure anchors, and the degenerate-ncx nav-point example. zlib's
@@ -41,8 +42,9 @@ export const englishOnly = [/^docs\//, /^\.agents\/skills\//, /^plugins\/[^/]+\/
 export const cjkAllowed = [
   /^docs\/site\.md$/,
   /^\.agents\/skills\/repo-readme\/references\//,
-  /^(\.agents|plugins\/zlib)\/skills\/zlib\/SKILL\.md$/,
   /^(\.agents|plugins\/zlib)\/skills\/zlib\/references\/acceptance\.md$/,
+  /^(\.agents|plugins\/zlib)\/skills\/zlib\/references\/book-image-search\.md$/,
+  /^(\.agents|plugins\/zlib)\/skills\/zlib\/references\/decision-card\.md$/,
   /^(\.agents|plugins\/zlib)\/skills\/zlib\/references\/edition-identity\.md$/,
 ];
 const cjk = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]/u;
