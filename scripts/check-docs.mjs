@@ -24,15 +24,17 @@ const skipped = /^site\/zh\//;
 // docs/ and every skill file must be English: repo-readme keeps Chinese
 // README templates in its references. site.md quotes Chinese strings from the
 // zh site as line-breaking test data. zlib/SKILL.md quotes Chinese terms as
-// working data for its search and acceptance rules: the same-title
+// working data for its search and registry rules: the same-title
 // different-book collision term and its different-book-hits variant, the
-// backfill re-search-query list term, the quoted figure lead-in a page dump
-// shows, the Apabi watermark platform name, and the copyright-page and
-// table-of-contents structure anchors. zlib's edition-identity reference
-// quotes the same data classes: the misread author/title pair, the CIP
-// copyright-page field names, two character confusion pairs, the DuXiu
-// platform and Baidu Baike catalogue names, and the Chinese `title author
-// ISBN` web-search template.
+// backfill re-search-query list term, and the quoted cross-reference
+// protection-note template. zlib's acceptance reference quotes the
+// acceptance-side data classes: the quoted figure lead-in a page dump shows,
+// the Apabi watermark platform name, the copyright-page and table-of-contents
+// structure anchors, and the degenerate-ncx nav-point example. zlib's
+// edition-identity reference quotes the same data classes: the misread
+// author/title pair, the CIP copyright-page field names, two character
+// confusion pairs, the DuXiu platform and Baidu Baike catalogue names, and
+// the Chinese `title author ISBN` web-search template.
 // Exported for scripts/check-docs.test.mjs, which pins the cjkAllowed file
 // set so regex drift cannot widen the exemption silently.
 export const englishOnly = [/^docs\//, /^\.agents\/skills\//, /^plugins\/[^/]+\/skills\//];
@@ -40,6 +42,7 @@ export const cjkAllowed = [
   /^docs\/site\.md$/,
   /^\.agents\/skills\/repo-readme\/references\//,
   /^(\.agents|plugins\/zlib)\/skills\/zlib\/SKILL\.md$/,
+  /^(\.agents|plugins\/zlib)\/skills\/zlib\/references\/acceptance\.md$/,
   /^(\.agents|plugins\/zlib)\/skills\/zlib\/references\/edition-identity\.md$/,
 ];
 const cjk = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]/u;

@@ -295,17 +295,17 @@ one-time choice. To set a download directory for one invocation only, use
 `--dir` (NOT `-o`; `-o` is not a valid flag for `zlib download` — omit it and
 the CLI will use its default destination).
 
-On this user's CLI, `daily_remaining: 0` in `profile` is NOT a download gate —
-backup accounts are configured and rotate automatically: state the zero honestly
-on the decision card, then run the confirmed pick; the CLI re-checks quotas
-server-side at download time (the progress line 'Attempts hit the daily limit
-everywhere; re-checking quotas with the server' can precede a successful
-transfer). Only stop if the download itself still fails on quota after that
-re-check. If quota is unknown, report it as unknown;
-zero placeholder fields do not establish exhaustion. A stale recalled memory claiming
-today's quota is spent is equally non-authoritative — it can describe a rotated
-backup account or an earlier day; run the live `profile` check before refusing a
-download on that basis.
+`daily_remaining: 0` in `profile` is NOT a download gate on this user's CLI:
+backup accounts rotate automatically, so state the zero honestly on the
+decision card, then run the confirmed pick — the CLI re-checks quotas
+server-side at download time (the 'Attempts hit the daily limit everywhere;
+re-checking quotas with the server' line can precede a successful transfer).
+Only stop if the download itself still fails on quota after that re-check.
+Unknown quota stays reported as unknown; zero placeholder fields do not
+establish exhaustion. A stale recalled memory claiming today's quota is spent
+is equally non-authoritative — it can describe a rotated backup account or an
+earlier day; run the live `profile` check before refusing a download on that
+basis.
 
 Success requires exit code 0 and the JSON `path`. Report that path. Other exit
 codes: `3` means the user must run `zlib login` in their own terminal; `4` is a
@@ -328,90 +328,29 @@ valid one; the JSON `isbn` object says what was written, and `zlib_id` the
 Z-Library ID (`id:hash`) an EPUB records as the identifier `zlib-id`. Add `--no-embed` only
 when the user wants the file left byte-for-byte as downloaded.
 
-**Acceptance-check downloaded PDFs before reporting.** Sample several interior
-pages with `pdftotext` and strip obvious watermark strings before judging: output
-that is non-empty but only repeats an uploader stamp (a name/handle overlaid on
-every page) means the pages are images — `pdffonts` confirms it when the only
-listed font is a non-embedded base/stamp font instead of the book's real embedded
-fonts. Never judge from pages 1–3 alone: first pages often carry only the stamp.
-Pick sample page numbers from `pdfinfo`'s `Pages` line — an out-of-range `-f N`
-returns empty text that mimics a blank or broken page, so a guessed page past
-the end invalidates the sample, not the file; and a bibliography page's
-word-per-line dump is normal typesetting, not broken text.
-Then render one interior page (`pdftoppm -png -r 60`) and vision-read it for
-sharpness, skew, cropped margins and watermark visibility before calling the
-delivery good. Header numerals (page/chapter numbers) garble at 60 dpi — when a
-render's chapter or page number contradicts the TOC, re-render that header at
-higher dpi or region-crop it before declaring a mismatch; the TOC page-range
-agreement outranks a single low-dpi misread. When a vision read reports a suspected missing figure (a
-lead-in like 「图示如下：」 followed by blank space), render the NEXT page before
-flagging incompleteness — re-typeset PDFs routinely break figures across page
-boundaries. Treat watermark-string grep hits as stamps only when they repeat
-across pages; single hits of ordinary words ('removed', 'bookmark') inside
-flowing prose are false positives, not watermarks. Before counting a stamp's
-spread, inspect the actual matched lines: a broad substring alternative in the
-grep pattern (e.g. `anna`) inflates the hit count with name collisions
-(Hannah, Annan, Hanna) that look like 'repeats across pages' but are distinct
-words — classify a stamp only by the FULL stamp string repeating, and grep the
-specific stamp string rather than a generic substring. Stamp strings are often
-obfuscated to dodge grep (an internal space inside the brand word), so when a
-page dump shows a stamp, strip whitespace from pdftotext output before
-counting occurrences — a plain grep of the visible string can return zero on
-a stamped file. When a stamp does repeat,
-measure its spread (`pdftotext file.pdf - | grep -ci '<stamp>'` against the
-page count) and classify it: when real book text accompanies the stamp, a
-text-layer footer promo ad on a re-typeset PDF is cosmetic — report it, don't
-disqualify the copy or spend quota re-downloading; a dump that carries only
-the stamp is the image-pages case above, not a cosmetic one. When the same title was also delivered as EPUB, check the EPUB
-for the same stamp (extract with `unzip` and `grep -r` for the stamp string;
-the EPUB copy is often clean) and tell the user which format is the clean read. Judge the text layer only with `pdftotext` on sampled pages: a chat-side
-document reader can reject a clean re-typeset PDF with a 'needs OCR' error
-because cover and figure-heavy pages yield little extracted text — that
-heuristic does not override a passing pdftotext sample. Report a scan copy as
-viewable/printable but not searchable (no
-text layer → no search/copy), note the watermark, and offer local OCR conversion
-rather than spending quota on another copy of the same scan. Poppler may emit
-one 'Unknown segment type in JBIG2 stream' warning per rendered page on
-DuXiu-sourced scans while every page still renders correctly — treat repeated
-warnings alone as noise, and disqualify only after a rendered page visibly
-fails (verified 2026-12-29: the volume-4 file logged one warning per page
-while every sampled page rendered intact). Listing page counts are approximations of the print edition on any PDF — even a
-clean publisher PDF runs a few pages off the listing (blank back pages, differing
-front matter), so never declare truncation from a count mismatch alone; judge by
-structure anchors. For Chinese platform e-book PDFs (方正阿帕比/Apabi watermark), the file is re-typeset, so the PDF page count can be roughly half the site's print page count with content complete — judge completeness by structure anchors (CIP/版权页, 简介/目录, one interior sample from each chapter or dialogue, a natural closing page), never by matching page counts; the watermark may be faint and confined to a few pages, so render the cover and a couple of interiors before claiming its presence or absence. On a scan with no text layer, skip per-chapter anchor sampling and use the TOC↔body mutual check instead: render the last 目录 page and the last book page — the TOC's final chapter and its start page must cover the body's closing page. Confirm with the page-offset check: PDF page index minus printed page number must stay constant across every sampled anchor (TOC, interior, closing); a drifting offset means pages were inserted or dropped mid-scan even when both endpoints look intact.
-
-**Anna's Archive / DuXiu collection PDFs** (`pdfinfo` Creator `DuXiu/SuperStar`) append generated metadata pages at the very end — a 'Document generated by Anna's Archive' note page plus a JSON stats block. Run the natural-closing check on the last BOOK page before that tail, not the literal final PDF page; read the stats as a completeness anchor (`book_page_count_found` = `book_page_count_max`, `pdf_generation_missing_pages: false`). Whole-document `pdftotext | wc -c` returning only formfeeds plus that note is the no-text-layer signature: lossless image scan, no per-page watermark — report as viewable/printable but not searchable.
-
-**Acceptance-check downloaded EPUBs before reporting.** `file` must report
-EPUB and `unzip -t` must pass — an EPUB is a zip, and a truncated download
-still shows a plausible size. `zlib meta` must return the expected
-title/author/ISBN plus the embedded `zlib-id`. Uploader EPUB metadata is often
-broken (a UUID as title, `Unknown` authors): repair before delivering via the
-metadata skill — `zlib meta "<file>" --fetch --isbn <edition isbn> --json`, take
-the score-1 `match: isbn` candidate's fields, embed the catalogue cover (fetch
-the cover image with a browser User-Agent and Referer header — catalogue CDNs
-reject bare curls) and `--rename`; set title/authors on the PDF twin too (PDF
-metadata stores title/authors/tags/description only). Verify completeness
-structurally, not by size: `unzip -p file.epub '*.ncx' | grep -o '<text>[^<]*</text>'`
-dumps the table of contents (an EPUB 3 may ship no `.ncx` at all — then dump
-the nav document instead: `unzip -p file.epub '*nav*.xhtml'`) — match its
-chapter count and titles against the known TOC (for a translation, against
-the original's chapters). A degenerate ncx (one nav point, e.g. only「开始」)
-is not proof of truncation: judge completeness by full-text head/tail anchors
-(front-matter first lines, the final page number / afterword closing) against
-the sibling PDF or the original's ending instead.
+**Acceptance-check every download before reporting it good.** The core
+rules: for PDFs sample several interior pages with `pdftotext` (never pages
+1–3 alone; pick sample numbers from `pdfinfo`'s `Pages` line) and render one
+interior page (`pdftoppm -png -r 60`) to vision-read before calling the
+delivery good; for EPUBs require `unzip -t` to pass, `zlib meta` to return
+the expected title/author/ISBN plus the embedded `zlib-id`, and the dumped
+TOC to match. Watermark classification, page-count and truncation judgments,
+DuXiu/Anna's Archive tail pages, broken uploader metadata and the
+degenerate-ncx case follow rules learned the hard way — run the full
+checklist in [references/acceptance.md](references/acceptance.md) before
+reporting any download.
 
 **Bulk same-series downloads (three or more books, each over 40 MB):** the
 agent shell caps foreground commands at 600 s, which five serial downloads
-outlast (about 3000 s), and code-execution tools may gate parallel runs behind
-an approval. Start each download as its own background shell process instead;
-the environment's completion notification reports each result. Once all have
-finished, verify each file with `ls -l` before reporting success. Do not rerun
-the whole batch because one command timed out. When batching serial downloads in one zsh
-script, an unmatched glob in the setup line (e.g. `rm -f old*.json` with no matches) aborts
-the whole command line before the loop runs while trailing statements still execute — a
-fake ALL DONE with zero downloads and zero quota spent; avoid bare globs there and confirm
-the per-book progress log / result JSON files actually exist before trusting completion.
+outlast. Start each download as its own background shell process; the
+environment's completion notification reports each result. Verify each file
+with `ls -l` before reporting success, and do not rerun the whole batch
+because one command timed out. In one zsh batch script, an unmatched glob in
+a setup line (e.g. `rm -f old*.json` with no matches) aborts the whole
+command line before the loop runs while trailing statements still execute —
+a fake ALL DONE with zero downloads and zero quota spent; avoid bare globs
+there and confirm the per-book progress log / result JSON files actually
+exist before trusting completion.
 
 For history re-downloads, use `zlib history --download "id:hash" --json`.
 With MCP, use `get_book` to check details before calling `download_book`.
@@ -440,57 +379,18 @@ WeRead shelf instead. `already_existed: true` means WeRead already had the file;
 report it as already in WeRead, not as a new import. TXT files can be up to
 20 MiB and other formats up to 300 MiB.
 
-## Account ban recovery (search layer)
+## Bans and outages
 
-When `zlib search` returns `Access denied` the account is banned from search.
-A cron backfill job stops the entire round and reports. **But a user's direct
-request to find a specific book is NOT a cron round** — make ONE real search
-termination check on the user's behalf (a single `zlib search` call). If it
-returns books, the ban is lifted and resume normal operations. If it returns
-`Access denied` again, stop and report; the account is still banned.
-
-Note that `profile` (login + quota) and `doctor` (domain health) continue to
-work during a ban — a working login ≠ working search.
-
-## Service outage (EAPI layer: search, book fetch, profile)
-
-`Search service temporary unavailable` (and similar EAPI search errors) while
-`zlib doctor` reports every domain healthy is a server-side search outage —
-not a bad query and not zero hits, so varying the query cannot fix it. Cap
-direct retries at 3 with a growing delay (seconds, then ~30s); more attempts
-are only noise.
-
-Do NOT write a wanted.tsv row while the search service is down: a
-registration asserts "verified zero hits on a working service", and a row
-saved during an outage converts temporary blindness into a false
-missing-book verdict that later dedupe checks will trust. Leave the registry
-untouched and the quota unconsumed; report availability as undetermined.
-
-Schedule the retry instead of asking the user to come back: create a one-shot
-scheduled job ~1h out whose prompt is self-contained (title/author/publisher
-anchors, the search commands, and the outcome branches). It re-runs the
-search, then: hits → present a decision card if none was answered yet, still
-no download without explicit confirmation; true zero hits → verify ISBN/edition anchors with a
-web lookup first, then register with those anchors and notify; service still
-down → report undetermined, no registration. Tell the user the retry is
-scheduled and will report back here.
-
-The same outage shape also reaches non-search endpoints. `Service Unavailable`
-on `/eapi/book/<id>` (the download fetch step; the logged URL carries the
-record hash — `/eapi/book/<id>/<hash>` — so match the shape by prefix) or
-`/eapi/user/profile` across
-two or more built-in domains while `doctor` is healthy is a server-side EAPI
-fault, not a domain fault: stop after 2–3 domain overrides (an override can
-only fix a fault that follows a domain, not one that follows the endpoint),
-never log it as missing-book or no-stock, and leave quota untouched — a fetch
-that dies in 503 completes nothing, so nothing is consumed (verify from
-`profile` once it answers; report quota as unknown while `profile` is down).
-Probe `zlib profile --json` to scope it: profile 503ing too = EAPI-wide wave,
-retry on the same ~1h one-shot-job cadence as above; profile fine =
-record-level for that one book, retry within the hour. A decision card the
-user already answered stays valid across the outage: the scheduled retry job
-carries the confirmed pick (ids, formats) plus acceptance and delivery steps
-and executes it without re-asking.
+Two failure shapes that are not connectivity: `zlib search` answering
+`Access denied` (account banned from search) and `Search service temporary
+unavailable` or endpoint 503s while `doctor` reports every domain healthy
+(server-side EAPI outage). Each carries hard rules — retry caps, the
+wanted.tsv registration freeze during an outage, scheduled one-shot
+retries, endpoint-fault scoping, and the ban-termination check that a
+user's direct request needs — in
+[references/recovery.md](references/recovery.md). Read it before acting on
+either shape; note that `profile` and `doctor` keep working throughout a
+ban and an outage (a working login ≠ working search).
 
 ## Local file metadata
 

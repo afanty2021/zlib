@@ -45,6 +45,8 @@ test('every zlib skill file quoting CJK is covered by its cjkAllowed entry', () 
   const quoting = [
     '.agents/skills/zlib/SKILL.md',
     'plugins/zlib/skills/zlib/SKILL.md',
+    '.agents/skills/zlib/references/acceptance.md',
+    'plugins/zlib/skills/zlib/references/acceptance.md',
     '.agents/skills/zlib/references/edition-identity.md',
     'plugins/zlib/skills/zlib/references/edition-identity.md',
   ];
@@ -55,9 +57,15 @@ test('every zlib skill file quoting CJK is covered by its cjkAllowed entry', () 
 });
 
 test('the zlib cjkAllowed entries stay narrow', () => {
-  // connection.md is in scope and NOT exempt: CJK there must keep failing.
-  assert.ok(englishOnly.some((re) => re.test('.agents/skills/zlib/references/connection.md')));
-  assert.ok(!cjkAllowed.some((re) => re.test('.agents/skills/zlib/references/connection.md')));
+  // connection.md and recovery.md are in scope and NOT exempt: CJK there
+  // must keep failing.
+  for (const name of [
+    '.agents/skills/zlib/references/connection.md',
+    '.agents/skills/zlib/references/recovery.md',
+  ]) {
+    assert.ok(englishOnly.some((re) => re.test(name)), `${name} must stay in English-only scope`);
+    assert.ok(!cjkAllowed.some((re) => re.test(name)), `${name} must not be exempt`);
+  }
   // Anchored entries: near-miss paths cannot ride the exemption.
   const nearMisses = [
     '.agents/skills/zlib/references/edition-identity.md.bak',
